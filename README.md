@@ -24,6 +24,12 @@ The offline build embeds Inter and Source Serif 4 (SIL Open Font License) and [I
 2. Select **Create annotator copy**, then choose the workflow, passages, and categories. Enter an annotator name or ID so you can identify their responses later. Use **Preview** to check how a source passage will look. In a standalone build configured with the RRZE address, **Create assignment link** in the same dialog opens the hosted assignment form.
 3. Send the downloaded HTML file to the annotator. Each copy saves its own responses independently. Ask them to return **Download responses → JSON → Entire collection**. In the same admin browser profile, use **Import returned JSON** to update the assignment’s status and preview and download imported responses from Setup.
 
+## Inter-annotator agreement
+
+On Setup, select two annotators under **Inter-annotator agreement** and choose **Compare**. Repeat to reload. Hosted comparisons use the organizer’s existing read-only response access. Offline comparisons use imported JSON. Create both assignments from the same source records. Matching requires the same passage ID, text, sample offsets, schema, selected categories, iteration and cycle mapping. An independently reuploaded text has a new passage ID.
+
+Choose a cycle card to review differences side by side or include matches. Only responses saved by both annotators count. Skips, missing criteria and drafts are excluded. Label agreement compares decisions and unordered sets of code values. It ignores object grouping, label order, free text and repeats. Span F1 counts exact boundary matches per sample, with label values for anchors and evidence, and separate group spans. The label table scores binary presence or absence per code, including joint absences. A dash means the metric is undefined. Paragraph decisions are separate from sample scores and require both responses and completed paragraph reviews.
+
 ## Preview cycle data
 
 The default HistoBias v1.5 schema includes **gen LGBTQIA+** and retains **int TransImmig**. Open the Codebook for the searchable guidelines and examples.

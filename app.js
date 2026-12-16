@@ -351,7 +351,8 @@ function renderSetup() {
   const links = hosted ? hosted.assignments || [] : state.offlineAssignments || [];
   $('setup').innerHTML = `<section class="panel"><div class="panel-head"><h2>Source data <span class="badge">${state.passages.length} ${state.passages.length === 1 ? 'passage' : 'passages'}</span></h2><button class="primary" id="add-passage">+ Add data</button></div><ul class="setup-list sources">${rows}</ul></section>
     <section class="panel"><div class="panel-head"><h2>Assignments</h2>${hosted ? `<div class="object-tabs"><small class="hint" id="progress-checked">Last checked ${lastProgressCheck.toLocaleTimeString()}</small><button class="outline small" id="refresh-assignments" ${refreshingAssignments ? 'disabled' : ''}>Refresh progress</button></div>` : ''}</div><div class="setup-actions"><p>${hosted ? 'Create a private link for each annotator. Select Refresh progress to see the latest saved responses. Preview or download the latest work at any stage.' : 'Send an individual HTML copy to each annotator. Import their returned JSON to see progress and download responses.'}</p><div class="object-tabs"><button class="primary" id="share-copy">${hosted ? 'Create assignment link' : 'Create annotator copy'}</button><button class="outline" id="edit-schema">Edit schema</button>${hosted ? '' : '<button class="outline" id="import-offline-responses">Import returned JSON</button><input type="file" id="offline-responses-file" accept=".json,application/json" hidden>'}</div><p class="hint" id="assignment-status" role="status" hidden></p>
-    <div id="assignment-list">${assignmentRows(links)}</div></div></section>`;
+    <div id="assignment-list">${assignmentRows(links)}</div></div></section><section id="agreement" class="panel"></section>`;
+  setupAgreement(links);
   if (!hosted && !offlineProgressMigrated) void migrateOfflineProgress(links);
 }
 
@@ -1460,7 +1461,10 @@ async function createHostedAssignment(payload) {
     if (!response.ok) throw new Error('Could not create assignment');
     const {id, status, finished, total, password} = await response.json();
     hosted.assignments = [{id, email: payload.email, name: payload.name, workflowDirection: payload.workflowDirection, iteration: payload.schema.cyclePlan?.iteration, status, finished, total}, ...(hosted.assignments || [])];
-    if (page === 'setup') $('assignment-list').innerHTML = assignmentRows(hosted.assignments);
+    if (page === 'setup') {
+      $('assignment-list').innerHTML = assignmentRows(hosted.assignments);
+      setupAgreement(hosted.assignments);
+    }
     if ($('modal').open && $('copy-status')) {
       $('modal').close();
       showAssignmentLink(id, password);
@@ -1655,6 +1659,28 @@ async function importOfflineResponses(file) {
   }
 }
 
+function responseDetails(item, entry) {
+  const quote = range => '“' + h(item.text.slice(range.start, range.end)) + '”';
+  const parts = [];
+  if (entry.decision && entry.decision !== 'coded') {
+    const decisions = {...relevanceChoices, none: 'No applicable labels', null: 'Irrelevant', skipped: 'Skipped'};
+    parts.push(h(Object.hasOwn(decisions, entry.decision) ? decisions[entry.decision] : entry.decision));
+  }
+  for (const span of entry.groupSpans || []) parts.push(quote(span));
+  for (const target of entry.objects || []) {
+    const anchor = target.anchor && target.scope !== 'paragraph' ? quote(target.anchor) : '';
+    const name = [h(target.name), anchor].filter(Boolean).join(' · ');
+    if (name) parts.push(name);
+    for (const label of target.codes) {
+      const evidence = (label.evidence || []).map(quote).join(', ');
+      parts.push(`<span class="chip">${h(label.value || label.code)}</span> ${evidence}`);
+    }
+  }
+  if (entry.notes) parts.push('<strong>Notes</strong> ' + h(entry.notes));
+  for (const issue of entry.issues || []) parts.push('<strong>' + h(issue.rule) + '</strong> ' + h(issue.note));
+  return parts.map(part => '<p>' + part + '</p>').join('');
+}
+
 function previewResponses(data) {
   const columns = data.cyclePlan ? workflowOrders[data.workflowDirection] : [null];
   const summary = data.progress || summarizeOfflineResponse(data);
@@ -1663,27 +1689,6 @@ function previewResponses(data) {
     const draft = item.annotations.A;
     const entries = new Map((draft?.sentences || []).map(entry => [entry.index + '/' + (entry.cycle || ''), entry]));
     const paragraphs = new Map((draft?.paragraphs || []).map(entry => [entry.index, entry]));
-    const quote = range => '“' + h(item.text.slice(range.start, range.end)) + '”';
-    function details(entry) {
-      const parts = [];
-      if (entry.decision && entry.decision !== 'coded') {
-        const decisions = {...relevanceChoices, none: 'No applicable labels', null: 'Irrelevant', skipped: 'Skipped'};
-        parts.push(h(Object.hasOwn(decisions, entry.decision) ? decisions[entry.decision] : entry.decision));
-      }
-      for (const span of entry.groupSpans || []) parts.push(quote(span));
-      for (const target of entry.objects || []) {
-        const anchor = target.anchor && target.scope !== 'paragraph' ? quote(target.anchor) : '';
-        const name = [h(target.name), anchor].filter(Boolean).join(' · ');
-        if (name) parts.push(name);
-        for (const label of target.codes) {
-          const evidence = (label.evidence || []).map(quote).join(', ');
-          parts.push(`<span class="chip">${h(label.value || label.code)}</span> ${evidence}`);
-        }
-      }
-      if (entry.notes) parts.push('<strong>Notes</strong> ' + h(entry.notes));
-      for (const issue of entry.issues || []) parts.push('<strong>' + h(issue.rule) + '</strong> ' + h(issue.note));
-      return parts.map(part => '<p>' + part + '</p>').join('');
-    }
     item.units.forEach((unit, index) => {
       const paragraph = paragraphs.get(unit.paragraph);
       let started = Boolean(paragraph);
@@ -1693,8 +1698,8 @@ function previewResponses(data) {
         const saved = entry && (entry.saved ?? sampleFinished(draft, index, unit.paragraph, data.workflowDirection));
         started ||= Boolean(entry);
         return `<td><small class="${saved ? 'reviewed' : ''}">${saved ? '✓ Saved' : entry ? 'Draft' : 'Not started'}</small>
-          ${entry ? details(entry) : ''}
-          ${shared ? '<div class="shared-review"><strong>Paragraph ' + (unit.paragraph + 1) + '</strong>' + details(paragraph) + '</div>' : ''}</td>`;
+          ${entry ? responseDetails(item, entry) : ''}
+          ${shared ? '<div class="shared-review"><strong>Paragraph ' + (unit.paragraph + 1) + '</strong>' + responseDetails(item, paragraph) + '</div>' : ''}</td>`;
       }).join('');
       rows.push({started, html:`<tr><th scope="row"><small>${h(item.title)} · Sample ${index + 1}</small>
         <p dir="auto">${h(item.text.slice(unit.start, unit.end))}</p></th>${cells}</tr>`});
@@ -1717,17 +1722,22 @@ function previewResponses(data) {
   for (const type of ['csv','json']) $('preview-' + type).onclick = () => downloadResponseFile(data, type, 'collection');
 }
 
+async function readAdminResponses(id) {
+  let data;
+  if (hosted) {
+    const response = await hostedRequest(`/api/assignments/${id}/responses`, {signal: AbortSignal.timeout(10000)});
+    if (!response.ok) throw new Error('Could not load this assignment.');
+    data = exportData('collection', await response.json());
+  } else data = await offlineResponse(id);
+  if (!data) throw new Error('Import the annotator’s returned JSON first.');
+  data.progress ??= summarizeOfflineResponse(data);
+  return data;
+}
+
 async function downloadAdminResponses(id, format, button) {
   button.disabled = true;
   try {
-    let data;
-    if (hosted) {
-      const response = await hostedRequest(`/api/assignments/${id}/responses`, {signal: AbortSignal.timeout(10000)});
-      if (!response.ok) throw new Error('Could not load this assignment.');
-      data = exportData('collection', await response.json());
-    } else data = await offlineResponse(id);
-    if (!data) throw new Error('Import the annotator’s returned JSON first.');
-    data.progress ??= summarizeOfflineResponse(data);
+    const data = await readAdminResponses(id);
     if (!data.passages.some(item => Object.values(item.annotations).some(draft => draft.sentences.length || draft.paragraphs?.length))) {
       return assignmentStatus('No annotations have been saved yet for this assignment.');
     }

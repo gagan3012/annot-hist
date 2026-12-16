@@ -16,7 +16,7 @@ const ppcCsv = JSON.stringify(read('ppc-german-sample.csv')).replace(/</g, '\\u0
 const introRoot = dirname(require.resolve('intro.js'));
 const introAsset = (path) => readFileSync(join(introRoot, path), 'utf8').replace(/^(?:\/\/|\/\*)# sourceMappingURL=.*$/gm, '');
 const introScript = `/*\n${introAsset('license.md')}\n*/\n${introAsset('minified/intro.min.js')}`;
-const scripts = [introScript, `/*\n${yamlLicense}\n*/\n${yamlBrowser}`, read('schema.js'), read('workflow.js'), read('cycles.js'), read('wp3.js'), read('text-import.js'), read('import-dialog.js'),
+const scripts = [introScript, `/*\n${yamlLicense}\n*/\n${yamlBrowser}`, read('schema.js'), read('workflow.js'), read('cycles.js'), read('wp3.js'), read('text-import.js'), read('import-dialog.js'), read('agreement.js'),
   `const guidelineSections = ${process.env.HISTOBIAS_PAGES === '1' ? 'window.histoCloud.guidelines' : (require('node:fs').existsSync(join(__dirname, 'guidelines-v1.5.json')) ? read('guidelines-v1.5.json').replace(/</g, '\\u003c') : '[]')};\nconst configuredHostedOrigin = ${JSON.stringify(hostedOrigin)};\nconst ppcSampleCsv = ${ppcCsv};\n${read('app.js')}`]
   .map((source) => `<script>\n${source}\n</script>`).join('\n');
 // Include fonts and their licenses in each standalone assignment.
