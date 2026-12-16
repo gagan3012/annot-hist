@@ -15,6 +15,7 @@ create table if not exists histobias.assignments (
   total integer not null check(total > 0), finished integer not null default 0,
   revision integer not null default 0, draft jsonb
 );
+alter table histobias.assignments add column if not exists last_saved timestamptz;
 alter table histobias.organizers enable row level security;
 alter table histobias.assignments enable row level security;
 revoke all on all tables in schema histobias from public, anon, authenticated;
@@ -43,7 +44,7 @@ begin
     n := (args->>'finished')::integer;
     if n is null or n < 0 or n > a.total or jsonb_typeof(args->'state'->'readings') is distinct from 'object'
       then raise invalid_parameter_value; end if;
-    update histobias.assignments set draft = (args->'state') - 'passages', finished = n, revision = revision + 1
+    update histobias.assignments set last_saved = now(), draft = (args->'state') - 'passages', finished = n, revision = revision + 1
       where id = aid and revision = (args->>'revision')::integer returning revision into rev;
     return jsonb_build_object('revision',rev);
   end if;
@@ -62,6 +63,12 @@ begin
   elsif op = 'list' then
     select jsonb_agg(jsonb_build_object('id',id,'name',snapshot->'name','email',snapshot->'email',
       'workflowDirection',snapshot->'workflowDirection','iteration',snapshot#>'{schema,cyclePlan,iteration}',
+      'lastSaved',last_saved,
+      'passCounts',case when snapshot->>'workflowDirection' in ('cycles','passes') then jsonb_build_object(
+        'C1',jsonb_array_length(jsonb_path_query_array(draft, '$.readings.*.A.sampleWorkflow.*.cycles.C1.saved ? (@ == true)')),
+        'C2',jsonb_array_length(jsonb_path_query_array(draft, '$.readings.*.A.sampleWorkflow.*.cycles.C2.saved ? (@ == true)')),
+        'C3',jsonb_array_length(jsonb_path_query_array(draft, '$.readings.*.A.sampleWorkflow.*.cycles.C3.saved ? (@ == true)'))
+      ) end,
       'annotatorName',draft#>>'{profile,name}','total',total,'finished',finished,
       'status',case when finished=total then 'finished' when revision>0 then 'in-progress' else 'not-started' end)
       order by created_at desc) into result from histobias.assignments where owner_id = actor;

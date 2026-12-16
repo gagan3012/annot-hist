@@ -42,7 +42,11 @@ test('private assignments, rotation, stale writes and portable drafts', async t=
   const rotated=await rpc('rotate',{id});
   await assert.rejects(rpc('open',access));
   assert.deepEqual((await rpc('open',{id,...rotated})).state,state);
-  assert.equal((await rpc('list'))[0].status,'in-progress');
+  const [summary] = await rpc('list');
+  assert.equal(summary.status,'in-progress');
+  assert.deepEqual(summary.passCounts,{C1:0,C2:1,C3:0});
+  assert.ok(Date.parse(summary.lastSaved));
+  assert.equal(summary.draft,undefined);
   const backup=await rpc('backup');
   assert.ok(!JSON.stringify(backup).includes(rotated.password));
   const file=join(tmp,'backup.json'),directory=join(tmp,'restored');

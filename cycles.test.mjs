@@ -54,6 +54,8 @@ for (const workflowDirection of ['passes', 'cycles']) test(workflowDirection + '
     await request('/a/' + id + '/api/state', 'PUT', {state: {readings: {p: {A: draft}}}, revision});
     const [status] = await request('/api/assignments');
     assert.equal(status.iteration, 2);
+    assert.equal(status.passCounts[phase], 1);
+    assert.ok(Date.parse(status.lastSaved));
     assert.equal(status.finished, phase === 'C3' ? 1 : 0);
   }
   const response = await request('/api/assignments/' + id + '/responses');

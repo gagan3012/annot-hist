@@ -98,6 +98,7 @@ function showCloudLink(item, password) {
     <label class="field">Link<input id="assignment-link" readonly value="${h(url)}"></label>
     <button type="button" class="outline" id="copy-url">Copy link</button>
     ${control}<p class="hint" role="status" id="link-status"></p>`, 'Done', () => {});
+  addAssignmentEmail(item, url, true);
   const status = $('link-status');
   const copyField = async input => {
     try { await navigator.clipboard.writeText(input.value); status.textContent = 'Copied'; }

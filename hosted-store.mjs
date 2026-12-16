@@ -54,6 +54,9 @@ export async function openHostedStore(dataDir) {
       CREATE TABLE IF NOT EXISTS workspace_drafts (
         key TEXT PRIMARY KEY, revision INTEGER NOT NULL, state TEXT NOT NULL
       ) STRICT;
+      CREATE TABLE IF NOT EXISTS progress_details (
+        id TEXT PRIMARY KEY REFERENCES assignments(id), counts TEXT NOT NULL, last_saved TEXT NOT NULL
+      ) STRICT;
       CREATE TABLE IF NOT EXISTS assignment_drafts (
         id TEXT PRIMARY KEY REFERENCES assignments(id), revision INTEGER NOT NULL,
         subject_hash TEXT, state TEXT NOT NULL, status TEXT NOT NULL, finished INTEGER NOT NULL,
@@ -77,11 +80,12 @@ export async function openHostedStore(dataDir) {
       ON CONFLICT(id) DO UPDATE SET
         revision = excluded.revision, subject_hash = excluded.subject_hash, state = excluded.state,
         status = excluded.status, finished = excluded.finished, annotator_name = excluded.annotator_name`);
+    const saveDetails = db.prepare('INSERT OR REPLACE INTO progress_details VALUES (?, ?, ?)');
     const listOwner = db.prepare(`SELECT a.id, a.name, a.email, a.direction AS workflowDirection, a.total,
       json_extract(a.schema, '$.cyclePlan.iteration') AS iteration,
       COALESCE(d.status, 'not-started') AS status, COALESCE(d.finished, 0) AS finished,
-      COALESCE(d.annotator_name, '') AS annotatorName
-      FROM assignments AS a LEFT JOIN assignment_drafts AS d USING (id) WHERE a.owner = ? ORDER BY a.rowid DESC`);
+      COALESCE(d.annotator_name, '') AS annotatorName, p.last_saved AS lastSaved, p.counts AS counts
+      FROM assignments AS a LEFT JOIN assignment_drafts AS d USING (id) LEFT JOIN progress_details AS p USING (id) WHERE a.owner = ? ORDER BY a.rowid DESC`);
     const listAnnotator = db.prepare('SELECT id, name FROM assignments WHERE email = ? ORDER BY rowid DESC');
     const migrated = db.prepare("SELECT 1 FROM migrations WHERE name = 'legacy-json'");
 
@@ -114,6 +118,14 @@ export async function openHostedStore(dataDir) {
       const {passages: _, ...draftState} = state;
       const units = findUnits.all(id).map(({id, sample_units}) => ({id, sampleUnits: JSON.parse(sample_units)}));
       const progress = assignmentProgress(units, (passageId) => state.readings?.[passageId]?.A, direction || state.workflowDirection || 'paragraph-first');
+      const counts = {};
+      if (['passes','cycles'].includes(direction)) {
+        for (const cycle of workflow.workflowOrders[direction]) {
+          counts[cycle] = units.reduce((sum, passage) => sum + passage.sampleUnits.filter((_, index) =>
+            state.readings?.[passage.id]?.A?.sampleWorkflow?.[index]?.cycles?.[cycle]?.saved === true).length, 0);
+        }
+      }
+      saveDetails.run(id, JSON.stringify(counts), new Date().toISOString());
       saveDraft.run(id, revision, subjectHash ?? null, JSON.stringify(draftState), progress.status, progress.finished, state.profile?.name || '');
     }
 
@@ -145,7 +157,7 @@ export async function openHostedStore(dataDir) {
         return row ? {id: row.id, name: row.name, email: row.email, owner: row.owner, workflowDirection: row.direction, schema: JSON.parse(row.schema), sections: JSON.parse(row.sections)} : null;
       },
       passages: (id) => findPassages.all(id).map(({metadata, text, sample_units}) => ({...JSON.parse(metadata), text, sampleUnits: JSON.parse(sample_units)})),
-      forCoordinator: (subject) => listOwner.all(subject),
+      forCoordinator: (subject) => listOwner.all(subject).map(({counts, ...row}) => ({...row, passCounts: JSON.parse(counts || '{}')})),
       forAnnotator: (email) => listAnnotator.all(email),
       workspace: (key) => parseDraft(findWorkspace.get(key)),
       draft: (id) => parseDraft(findDraft.get(id)),

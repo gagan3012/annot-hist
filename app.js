@@ -58,6 +58,7 @@ let hostedDirty = false;
 let hostedWriteInFlight = false;
 let hostedConflict = false;
 let refreshingAssignments = false;
+let lastProgressCheck = new Date();
 let saveTimer;
 let offlineProgressMigrated = false;
 let practice = null;
@@ -349,16 +350,26 @@ function renderSetup() {
   const rows = state.passages.map((item) => `<li><div><strong>${h(item.title)}</strong><small>${h(item.source)}</small></div><span class="sample-count">${unitsFor(item).length} samples</span><div class="source-previews"><button class="outline small" data-preview-passage="${h(item.id)}">Preview</button><button class="outline small" data-preview-cycles="${h(item.id)}">Preview cycles</button></div></li>`).join('');
   const links = hosted ? hosted.assignments || [] : state.offlineAssignments || [];
   $('setup').innerHTML = `<section class="panel"><div class="panel-head"><h2>Source data <span class="badge">${state.passages.length} ${state.passages.length === 1 ? 'passage' : 'passages'}</span></h2><button class="primary" id="add-passage">+ Add data</button></div><ul class="setup-list sources">${rows}</ul></section>
-    <section class="panel"><div class="panel-head"><h2>Assignments</h2>${hosted ? `<button class="outline small" id="refresh-assignments" ${refreshingAssignments ? 'disabled' : ''}>Refresh progress</button>` : ''}</div><div class="setup-actions"><p>${hosted ? 'Create a private link for each annotator. Progress updates automatically while this dashboard is visible. Download CSV or JSON once an assignment is finished.' : 'Send an individual HTML copy to each annotator. Import their returned JSON to see progress and download responses.'}</p><div class="object-tabs"><button class="primary" id="share-copy">${hosted ? 'Create assignment link' : 'Create annotator copy'}</button><button class="outline" id="edit-schema">Edit schema</button>${hosted ? '' : '<button class="outline" id="import-offline-responses">Import returned JSON</button><input type="file" id="offline-responses-file" accept=".json,application/json" hidden>'}</div><p class="hint" id="assignment-status" role="status" hidden></p>
+    <section class="panel"><div class="panel-head"><h2>Assignments</h2>${hosted ? `<div class="object-tabs"><small class="hint" id="progress-checked">Last checked ${lastProgressCheck.toLocaleTimeString()}</small><button class="outline small" id="refresh-assignments" ${refreshingAssignments ? 'disabled' : ''}>Refresh progress</button></div>` : ''}</div><div class="setup-actions"><p>${hosted ? 'Create a private link for each annotator. Select Refresh progress to see the latest saved responses. Download CSV or JSON once an assignment is finished.' : 'Send an individual HTML copy to each annotator. Import their returned JSON to see progress and download responses.'}</p><div class="object-tabs"><button class="primary" id="share-copy">${hosted ? 'Create assignment link' : 'Create annotator copy'}</button><button class="outline" id="edit-schema">Edit schema</button>${hosted ? '' : '<button class="outline" id="import-offline-responses">Import returned JSON</button><input type="file" id="offline-responses-file" accept=".json,application/json" hidden>'}</div><p class="hint" id="assignment-status" role="status" hidden></p>
     <div id="assignment-list">${assignmentRows(links)}</div></div></section>`;
   if (!hosted && !offlineProgressMigrated) void migrateOfflineProgress(links);
 }
 
+function assignmentProgressView({workflowDirection, total, finished, passCounts, lastSaved}) {
+  const cycles = ['passes','cycles'].includes(workflowDirection) ? workflowOrders[workflowDirection] : [];
+  const bar = (label, count) => `<div class="assignment-meter"><span>${label}</span>
+    <progress aria-label="${label} saved" max="${Number(total)}" value="${Number(count) || 0}"></progress>
+    <span>${Number(count) || 0} / ${Number(total)}</span></div>`;
+  const meters = cycles.length ? cycles.map(key => bar(key, passCounts?.[key])).join('') : bar('Samples',finished);
+  return `<div class="assignment-progress">${meters}
+    ${lastSaved ? `<small>Last saved ${h(new Date(lastSaved).toLocaleString())}</small>` : ''}</div>`;
+}
+
 function assignmentRows(links) {
   const statuses = {'not-started': 'Not started', 'in-progress': 'In progress', finished: 'Finished', awaiting: 'Awaiting return'};
-  return links.length ? `<ul class="setup-list assignment-list">${links.map(({id, name, email, assignee, annotatorName, workflowDirection, iteration, status, finished, total, sampleProgress}) => {
+  return links.length ? `<ul class="setup-list assignment-list">${links.map(({id, name, email, assignee, annotatorName, workflowDirection, iteration, status, finished, total, sampleProgress, passCounts, lastSaved}) => {
       const stateLabel = statuses[status] || (hosted ? statuses['not-started'] : statuses.awaiting);
-      return `<li><div><strong>${h(name)}</strong><small>${h([annotatorName || assignee, email].filter(Boolean).join(' · ') || 'Unnamed annotator')}</small>${workflowDirection ? `<small>${iteration ? `Iteration ${h(iteration)} · ` : ''}${h(workflowOrderLabel(workflowDirection))}</small>` : ''}<span class="badge assignment-state ${status === 'finished' ? 'finished' : ''}">${stateLabel}</span>${total && (hosted || sampleProgress) ? `<small>${finished || 0} / ${total} samples complete</small>` : ''}</div><div class="object-tabs assignment-actions">${hosted ? `<button class="outline small" data-show-link="${h(id)}">Show link</button>` : ''}${status === 'finished' ? `<button class="outline small" data-response-id="${h(id)}" data-response-format="csv" aria-label="Download ${h(name)} responses as CSV">CSV</button><button class="outline small" data-response-id="${h(id)}" data-response-format="json" aria-label="Download ${h(name)} responses as JSON">JSON</button>` : ''}</div></li>`;
+      return `<li><div><strong>${h(name)}</strong><small>${h([annotatorName || assignee, email].filter(Boolean).join(' · ') || 'Unnamed annotator')}</small>${workflowDirection ? `<small>${iteration ? `Iteration ${h(iteration)} · ` : ''}${h(workflowOrderLabel(workflowDirection))}</small>` : ''}<span class="badge assignment-state ${status === 'finished' ? 'finished' : ''}">${stateLabel}</span>${total && (hosted || sampleProgress) ? `<small>${finished || 0} / ${total} samples complete</small>` : ''}</div>${hosted && total ? assignmentProgressView({workflowDirection, total, finished, passCounts, lastSaved}) : ''}<div class="object-tabs assignment-actions">${hosted ? `<button class="outline small" data-show-link="${h(id)}">Show link</button>` : ''}${status === 'finished' ? `<button class="outline small" data-response-id="${h(id)}" data-response-format="csv" aria-label="Download ${h(name)} responses as CSV">CSV</button><button class="outline small" data-response-id="${h(id)}" data-response-format="json" aria-label="Download ${h(name)} responses as JSON">JSON</button>` : ''}</div></li>`;
   }).join('')}</ul>` : '<p class="hint">Assignments appear here after you create them.</p>';
 }
 
@@ -1458,12 +1469,66 @@ async function createHostedAssignment(payload) {
   } finally { button.disabled = false; }
 }
 
+function addAssignmentEmail(item, url, passwordAccess) {
+  const signIn = passwordAccess
+    ? 'Enter the assignment password I’ll share separately. Please keep the link and password private.'
+    : 'Sign in with ' + item.email + ' to access your assignment.';
+  const instructions = item.workflowDirection === 'passes'
+    ? 'Complete C2 for all samples first. C3 opens once you’ve saved every C2 response.\n\n' : '';
+  const message = `Hello,
+
+Please complete “${item.name}” in HistoBias using your personal link below.
+
+${url}
+
+${signIn}
+
+${instructions}Use “Save and Next” to move through the samples. You can reopen this link to resume your work. Your responses are saved online, so there’s no file to send back.
+
+Thank you,
+${state.profile?.name?.trim() || 'The HistoBias team'}`;
+  $('modal').querySelector('.modal-body').insertAdjacentHTML('beforeend', `<section class="invite">
+    <div class="invite-row"><h3>Email invitation</h3><span class="badge">Draft</span></div>
+    <div class="invite-row"><label class="field">To<input readonly id="invite-to" value="${h(item.email)}"></label><button type="button" class="outline small" data-invite-copy="to">Copy address</button></div>
+    <div class="invite-row"><label class="field">Subject<input id="invite-subject" value="HistoBias · ${h(item.name)}"></label><button type="button" class="outline small" data-invite-copy="subject">Copy subject</button></div>
+    <label class="field">Message<textarea id="invite-body" rows="10"></textarea></label>
+    <div class="object-tabs"><button type="button" class="primary" data-invite-copy="body">Copy message</button>
+    <a class="outline" id="invite-compose">Open email app</a></div>
+    <span role="status" class="hint" id="invite-status"></span></section>`);
+  const body = $('invite-body');
+  const subject = $('invite-subject');
+  const status = $('invite-status');
+  body.value = message;
+  const updateLink = () => {
+    const recipient = encodeURIComponent(item.email).replace('%40', '@');
+    $('invite-compose').href = 'mailto:' + recipient + '?subject=' + encodeURIComponent(subject.value) +
+      '&body=' + encodeURIComponent(body.value.replaceAll('\n', '\r\n'));
+    status.textContent = '';
+  };
+  subject.oninput = body.oninput = updateLink;
+  updateLink();
+  for (const button of $('modal').querySelectorAll('[data-invite-copy]')) {
+    button.onclick = async () => {
+      const field = button.dataset.inviteCopy;
+      const input = $('invite-' + field);
+      try {
+        await navigator.clipboard.writeText(input.value);
+        status.textContent = {to:'Address copied', subject:'Subject copied', body:'Message copied'}[field];
+      } catch {
+        input.select();
+        status.textContent = 'Press Ctrl+C or Cmd+C to copy the selection.';
+      }
+    };
+  }
+}
+
 function showAssignmentLink(id, password) {
   const item = hosted.assignments.find((entry) => entry.id === id);
   if (!item) return;
   if (cloud) return showCloudLink(item, password);
   const url = new URL(`/a/${item.id}`, location.origin).href;
   dialog('Assignment link', `<p>Send this link to ${h(item.email)}. They can open it in a browser and sign in with that email. Their saved progress appears in Assignments.</p>${item.workflowDirection ? `<p class="hint">${h(workflowOrderLabel(item.workflowDirection))}</p>` : ''}<label class="field">Link<input id="assignment-link" value="${h(url)}" readonly></label><div class="object-tabs"><button type="button" class="outline small" id="copy-assignment-link">Copy link</button><span class="hint" id="link-status" role="status"></span></div>`, 'Done', () => {});
+  addAssignmentEmail(item, url, false);
   $('copy-assignment-link').onclick = async () => {
     try { await navigator.clipboard.writeText(url); $('link-status').textContent = 'Copied'; }
     catch { $('assignment-link').select(); $('link-status').textContent = 'Press Ctrl+C or Cmd+C to copy.'; }
@@ -1485,27 +1550,26 @@ function assignmentStatus(message) {
   status.textContent = message;
 }
 
-function canRefreshProgress() {
-  return page === 'setup' && !document.hidden && !$('modal').open && !$('assignment-list').contains(document.activeElement);
-}
-
-async function refreshAssignments(automatic = false) {
-  if (refreshingAssignments || (automatic && !canRefreshProgress())) return;
-  const previous = hosted.assignments;
+async function refreshAssignments() {
+  if (refreshingAssignments) return;
   refreshingAssignments = true;
   $('refresh-assignments').disabled = true;
-  if (!automatic) assignmentStatus('Refreshing progress…');
+  assignmentStatus('Refreshing progress…');
   try {
     const response = await hostedRequest('/api/assignments', {signal: AbortSignal.timeout(10000)});
     if (!response.ok) throw new Error('Refresh failed');
     const updated = await response.json();
-    if (hosted.assignments === previous && (!automatic || canRefreshProgress())) {
-      hosted.assignments = updated;
-      if (page === 'setup' && JSON.stringify(updated) !== JSON.stringify(previous)) $('assignment-list').innerHTML = assignmentRows(updated);
+    // Preserve links created while this request was in flight.
+    const ids = new Set(updated.map(item => item.id));
+    hosted.assignments = [...hosted.assignments.filter(item => !ids.has(item.id)), ...updated];
+    lastProgressCheck = new Date();
+    if (page === 'setup') {
+      $('assignment-list').innerHTML = assignmentRows(hosted.assignments);
+      $('progress-checked').textContent = 'Last checked ' + lastProgressCheck.toLocaleTimeString();
+      assignmentStatus('Progress refreshed.');
     }
-    if (!automatic) assignmentStatus('Progress refreshed.');
   } catch {
-    if (!automatic) assignmentStatus('Could not refresh progress. Check your connection and try again.');
+    assignmentStatus('Could not refresh progress. Check your connection and try again.');
   } finally {
     refreshingAssignments = false;
     if (page === 'setup') $('refresh-assignments').disabled = false;
@@ -1979,9 +2043,6 @@ document.addEventListener('keydown', (event) => {
 if (isPassWorkflow() && cycleId() === 'C3' && passCount('C2') !== totalUnits()) state.session.pass = 'C2';
 render();
 if (hosted && !assignment) {
-  const checkProgress = () => void refreshAssignments(true);
-  setInterval(checkProgress, 30000);
-  document.addEventListener('visibilitychange', checkProgress);
   const adminUrl = new URL(location.href);
   if (adminUrl.searchParams.get('create') === 'assignment') {
     adminUrl.searchParams.delete('create');
