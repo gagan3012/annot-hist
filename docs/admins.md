@@ -12,7 +12,7 @@ Sign in with your organizer email and password. Open **Setup**.
 
 1. Choose **+ Add data** and select the text files together. You can also use a prepared CSV.
 2. After import, use **Preview cycles** on a passage to check what the annotator will see.
-3. Choose **Create assignment link** when the samples are ready. Create a separate assignment for each person.
+3. Once you have checked the schema below, choose **Create assignment link**. Create a separate assignment for each person.
 
 ### Check the import before adding it
 
@@ -22,7 +22,38 @@ Sign in with your organizer email and password. Open **Setup**.
 2. Use **Previous** and **Next** to inspect several samples. Only **Text to annotate** is the target. Check the first and last sample of each document for misplaced context. Use **Edit prepared text** to correct segmentation or word joins.
 3. Confirm the document and sample totals, then choose **Add 15 samples**. The number changes with your selection.
 
-## 2. Configure comparable assignments
+## 2. Edit the annotation schema
+
+In **Setup → Assignments**, choose **Edit schema**. The schema defines what annotators can label and which codes appear in exports. **Existing assignments keep the schema they were created with.** If the rules change during a study, save the revised schema and create new assignments for the next iteration.
+
+![Schema editor with numbered outlines around the schema name, category list, annotation level, expanded label and Save schema button](images/schema.png)
+
+1. **Name the schema.** Before editing, choose **Download YAML** to keep a copy of the current definition. Give the draft a recognizable name, such as `HistoBias · Tone pilot 2`.
+2. **Choose a category.** Select an existing category on the left or choose **+ Add category**. For a new category, enter its name, chapter and annotation level. In the two-pass workflow, **Speech object** defaults to C2. **Discursive practices** and **Speaker and audience** default to C3. Check the mapping when creating assignments.
+3. **Set the annotation level.** Choose **Sentence** for a judgment about the whole statement, **Span** for a selection of exact words, or **Sentence + span** when the category can apply at either level.
+4. **Define the labels.** Expand a label to edit its name, description or optional parent. Existing codes are read-only. Choose **+ Add label** to create a new code. A parent must be another label’s code in the same category. Leave it blank for a top-level label. Before removing a parent, clear or reassign its children’s parent codes.
+5. **Save and check.** Choose **Save schema** and look for **Schema saved for new assignments**. Open **Preview cycles** on a sample to check the category and its labels. Use **Cancel** to leave without applying a draft.
+
+### Example — Add a C3 span label
+
+Suppose the next iteration asks annotators to highlight qualified claims. Choose **+ Add category**, name it **Rhetorical tone**, select **Discursive practices** and **Span**, then confirm **Add category**. Choose **+ Add label** and enter these values.
+
+| Field | Example |
+| --- | --- |
+| Label name | Nuanced tone |
+| Code | `tone Nuanced` |
+| Description | Highlight the words that limit a claim, such as “in manchen Fällen”. |
+| Parent code | Leave blank |
+
+Save the schema. In the assignment form, check that **Rhetorical tone** is selected for C3 and record why you added it. Use the same saved schema and category mapping for everyone you plan to compare.
+
+### Import, reuse or troubleshoot a schema
+
+- **Import YAML** accepts a file or pasted text. Choose **Review schema** to load the draft, inspect it and choose **Save schema** to apply it. Start from **Download YAML** to keep all existing categories. Importing loads a full definition. Quote numeric-looking IDs and versions, such as `"2.1"` and `"1.5"`.
+- **WP3 pilot categories** offers optional categories. Review descriptions for overlap with existing labels before adding them.
+- **If saving fails**, check that the schema, categories and labels all have names. Each category needs at least one label. Codes must be unique across the schema. Check for missing parents, self-references and circular parent relationships.
+
+## 3. Configure comparable assignments
 
 ![Assignment form showing the annotator, workflow, iteration settings and passage list](images/assignment.png)
 
@@ -30,7 +61,7 @@ Sign in with your organizer email and password. Open **Setup**.
 2. Set the iteration number. Leave **Show C2 groups and spans during C3** checked to show each person their own read-only highlights. Clear it to hide that context. Record what changed in the guidelines and why.
 3. Select the passages and check the category mapping below them. Create the link. For an agreement study, reuse the **same imported passages**, iteration, workflow, visibility setting and category mapping for each person. Reimporting identical text can create different sample identities.
 
-## 3. Share access privately
+## 4. Share access privately
 
 ![Assignment access with a fictional link, hidden demo password and invitation draft](images/access.png)
 
@@ -38,7 +69,7 @@ Sign in with your organizer email and password. Open **Setup**.
 2. Copy the password **before closing the dialog**. Send it through a separate channel. If lost, use **Show link → Reset password** and share the replacement.
 3. Review the invitation draft. Copy its fields into your mail client or use **Open email app**. You still need to send the email yourself.
 
-## 4. Review work in progress
+## 5. Review work in progress
 
 ![Assignment card with Refresh progress, two pass counts and response actions](images/progress.png)
 
@@ -52,7 +83,7 @@ Sign in with your organizer email and password. Open **Setup**.
 2. Check C2 group labels and quoted spans against the source text.
 3. Review C3 decisions alongside C2. Distinguish an explicit no-label response from an unfinished item. Reopen the preview to see later saves.
 
-## 5. Compare annotators
+## 6. Compare annotators
 
 ![Three assignments selected above C2 and C3 scorecards and the label and difference controls](images/agreement.png)
 
