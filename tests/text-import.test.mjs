@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import importer from './text-import.js';
+import importer from '../src/shared/text-import.js';
 
 const {cleanTranscript, sourceIdentity, transcriptSamples, sampleFields} = importer;
 const samples = (text, mode = 'sentence', radius = 3, keep = false) =>

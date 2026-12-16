@@ -9,7 +9,8 @@ if (!/^https:\/\/[a-z0-9]+\.supabase\.co$/.test(url || '') || !/^sb_publishable_
 process.env.HISTOBIAS_PAGES = '1';
 require('./build-offline.cjs');
 const sdk = fs.readFileSync(path.join(path.dirname(require.resolve('@supabase/supabase-js')), 'umd/supabase.js'),'utf8');
-const read = file => fs.readFileSync(file, 'utf8');
+const rootDir = path.resolve(__dirname, '..');
+const read = file => fs.readFileSync(path.join(rootDir, file), 'utf8');
 const page = read('dist/template.html').replace('<body>', () => `<body class="signed-out">
   <section id="access" class="panel">
     <div class="brand"><div class="mark">H</div>HistoBias <span>Annotation Lab</span></div>
@@ -24,10 +25,10 @@ const page = read('dist/template.html').replace('<body>', () => `<body class="si
   </section>`)
   .replace('<script>\nconst guidelineSections', '<script type="text/plain" id="workspace-script">\nconst guidelineSections')
   .replace('</body>', () => `<script>${sdk}\n</script><script>
-    ${read('supabase/browser.js')}
+    ${read('src/supabase/browser.js')}
     startCloud(${JSON.stringify(url)},${JSON.stringify(key)});
     document.querySelector('#access-form button').disabled=false;
   </script></body>`);
 if (!page.includes('id="workspace-script"')) throw Error('Missing deferred workspace');
-fs.mkdirSync('dist', {recursive:true});
-fs.writeFileSync('dist/index.html', page);
+
+fs.writeFileSync(path.join(rootDir, 'dist/index.html'), page);

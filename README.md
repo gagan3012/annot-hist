@@ -1,5 +1,24 @@
 # HistoBias Annotation Lab
 
+## Illustrated guides
+
+- [Admin guide](docs/admins.md) — import texts, assign passes, review responses and compare annotators.
+- [Annotator guide](docs/annotators.md) — mark groups and spans, review speech acts and save work.
+
+## Repository layout
+
+| Path | Contents |
+| --- | --- |
+| `src/client/` | Browser interface, styles, import dialog, cycles and worked examples |
+| `src/shared/` | Schema, workflow, text import and agreement calculations |
+| `src/server/` | RRZE HTTP server, SQLite storage and migration utility |
+| `src/supabase/` | Browser adapter and database setup SQL |
+| `scripts/` | Offline and GitHub Pages builds |
+| `tests/` | Node tests for workflows, agreement, imports and storage |
+| `docs/` | Role guides and annotated screenshots |
+
+From the repository root, run `npm ci`, `npm test` and `npm run build` with Node.js 22.13 or later. The build generates `index.html`. Edit the source in `src/` and rebuild to see changes. Keep the optional private `guidelines-v1.5.json` in the repository root.
+
 Open `index.html` in a current desktop browser. The standalone app works offline and includes five synthetic practice passages.
 
 ## WP3 tools
@@ -80,11 +99,11 @@ Press `?` for the shortcut list. Use `1` for Sentence, `2` for Span, `/` to find
 - Copies contain the selected source text and fixed sample boundaries. Each copy has a unique storage key and exports its name and identifier with its responses. The offline workflow has no accounts or shared server.
 - JSON and CSV keep explicit category **None** responses distinct from positive labels and unmarked categories. They also include free-text notes and preserve earlier paragraph annotations and guideline notes. Offsets are zero-based UTF-16 indices with exclusive ends. Anchors carry the exact boundaries of the selected text.
 - Earlier Paragraph + span categories now appear under Span. Paragraph-only categories in an older custom schema appear under Sentence.
-- After editing `text-import.js`, `import-dialog.js`, `cycles.js`, `workflow.js`, `guidelines-v1.5.json`, `workspace.html`, `styles.css`, `schema.js`, or `app.js`, run `node build-offline.cjs` to regenerate the self-contained `index.html` before distributing assignments.
+- After changing the app or the optional local codebook, run `npm run build` to regenerate the self-contained `index.html` before distributing assignments.
 
 ## GitHub Pages with Supabase
 
-Run `supabase/setup.sql` in a dedicated project. In Authentication, create a confirmed organizer account and disable open signup if unused. As database owner, run `insert into histobias.allowed_emails(email) values ('organizer@example.org');` using the lowercase organizer address. Tables are private. The public RPC checks access on each operation. Optionally insert the private codebook as a JSON array of [title, body] pairs into histobias.codebook.sections.
+Run `src/supabase/setup.sql` in a dedicated project. In Authentication, create a confirmed organizer account and disable open signup if unused. As database owner, run `insert into histobias.allowed_emails(email) values ('organizer@example.org');` using the lowercase organizer address. Tables are private. The public RPC checks access on each operation. Optionally insert the private codebook as a JSON array of [title, body] pairs into histobias.codebook.sections.
 
 Set repository variables HISTOBIAS_SUPABASE_URL and HISTOBIAS_SUPABASE_PUBLISHABLE_KEY (sb_publishable_ only). Choose GitHub Actions for Pages and run **Publish protected annotation workspace**. The build publishes only dist/index.html. No custom data, admin accounts or private credentials belong in the repository. For local builds run npm ci and npm run build:pages with the same environment variables. Run npm run build separately to generate an offline index.html. Offline files have no server access controls.
 
@@ -92,7 +111,7 @@ The base page signs organizers in. Each assignment uses a #/a/UUID link and a ra
 
 ## Moving to RRZE
 
-Pause editing and let all drafts save. From the organizer profile download the private RRZE migration backup. Keep it outside source control. On the RRZE host run `node restore-rrze.mjs /private/histobias.rrze.json /private/new-data RRZE_SUBJECT` with the organizer's Cloudflare Access subject (sub). The destination must be new. It includes unfinished work and preserves assignment IDs. If present, copy the restored guidelines-v1.5.json to the application root before building the RRZE edition. Set HISTOBIAS_DATA_DIR to the verified new directory, follow the server steps below and distribute the new /a/UUID links. RRZE authenticates by the assigned email. Passwords do not transfer. Disable the old cloud access after confirming the transition. The two deployments do not synchronize.
+Pause editing and let all drafts save. From the organizer profile download the private RRZE migration backup. Keep it outside source control. On the RRZE host run `node src/server/restore-rrze.mjs /private/histobias.rrze.json /private/new-data RRZE_SUBJECT` with the organizer's Cloudflare Access subject (sub). The destination must be new. It includes unfinished work and preserves assignment IDs. If present, copy the restored guidelines-v1.5.json to the application root before building the RRZE edition. Set HISTOBIAS_DATA_DIR to the verified new directory, follow the server steps below and distribute the new /a/UUID links. RRZE authenticates by the assigned email. Passwords do not transfer. Disable the old cloud access after confirming the transition. The two deployments do not synchronize.
 
 ## RRZE hosted login and admin access
 

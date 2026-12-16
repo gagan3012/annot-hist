@@ -4,8 +4,8 @@ import {readFile,writeFile,mkdtemp,rm} from 'node:fs/promises';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 import {PGlite} from '@electric-sql/pglite';
-import {restore} from './restore-rrze.mjs';
-import {openHostedStore} from './hosted-store.mjs';
+import {restore} from '../src/server/restore-rrze.mjs';
+import {openHostedStore} from '../src/server/hosted-store.mjs';
 
 test('private assignments, rotation, stale writes and portable drafts', async t=>{
   const db = new PGlite();
@@ -16,7 +16,7 @@ test('private assignments, rotation, stale writes and portable drafts', async t=
     create function auth.uid() returns uuid language sql as $$select nullif(current_setting('app.actor',true),'')::uuid$$;
     insert into auth.users values ('00000000-0000-0000-0000-000000000001','admin@example.org',now(),false),
       ('00000000-0000-0000-0000-000000000002','outsider@example.org',now(),false);`);
-  await db.exec(await readFile('supabase/setup.sql','utf8'));
+  await db.exec(await readFile(new URL('../src/supabase/setup.sql', import.meta.url),'utf8'));
   const rpc=async(op,args={})=>(await db.query('select public.histo_api($1,$2::jsonb) as result',[op,JSON.stringify(args)])).rows[0].result;
   await db.exec("insert into histobias.allowed_emails values ('admin@example.org'); set role anon");
   await assert.rejects(db.query('select * from histobias.assignments'));

@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { mkdir, open, readFile, readdir } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import workflow from './workflow.js';
+import workflow from '../shared/workflow.js';
 
 const {assignmentProgress} = workflow;
 const uuid = /^[\da-f-]{36}$/;

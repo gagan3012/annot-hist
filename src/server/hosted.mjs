@@ -3,8 +3,8 @@ import { readFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { pathToFileURL } from 'node:url';
 import { createRemoteJWKSet, jwtVerify } from 'jose';
-import workflow from './workflow.js';
-import schemas from './schema.js';
+import workflow from '../shared/workflow.js';
+import schemas from '../shared/schema.js';
 import { openHostedStore, subjectKey, workspaceKey } from './hosted-store.mjs';
 
 const {validCyclePlan, workflowOrders, normalizeWorkflowDirection} = workflow;
@@ -229,7 +229,7 @@ async function main() {
   const port = Number(process.env.PORT || 8080);
   if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('Invalid PORT.');
   const keys = createRemoteJWKSet(new URL('/cdn-cgi/access/certs', issuer));
-  const html = await readFile(new URL('./index.html', import.meta.url), 'utf8');
+  const html = await readFile(new URL('../../index.html', import.meta.url), 'utf8');
   const dataDir = process.env.HISTOBIAS_DATA_DIR || '.histobias-data';
   const verifyToken = accessVerifier(keys, {issuer, audience: CF_ACCESS_AUD});
   const server = await createHostedServer({origin: url.origin, adminEmails, verifyToken, dataDir, html});

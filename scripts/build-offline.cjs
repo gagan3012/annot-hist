@@ -1,7 +1,8 @@
 const { readFileSync, writeFileSync } = require('node:fs');
 const { dirname, join } = require('node:path');
 
-const read = (file) => readFileSync(join(__dirname, file), 'utf8');
+const rootDir = join(__dirname, '..');
+const read = (file) => readFileSync(join(rootDir, file), 'utf8');
 const hostedOrigin = process.env.HISTOBIAS_ORIGIN || '';
 if (hostedOrigin) {
   const url = new URL(hostedOrigin);
@@ -16,8 +17,8 @@ const ppcCsv = JSON.stringify(read('ppc-german-sample.csv')).replace(/</g, '\\u0
 const introRoot = dirname(require.resolve('intro.js'));
 const introAsset = (path) => readFileSync(join(introRoot, path), 'utf8').replace(/^(?:\/\/|\/\*)# sourceMappingURL=.*$/gm, '');
 const introScript = `/*\n${introAsset('license.md')}\n*/\n${introAsset('minified/intro.min.js')}`;
-const scripts = [introScript, `/*\n${yamlLicense}\n*/\n${yamlBrowser}`, read('schema.js'), read('workflow.js'), read('cycles.js'), read('wp3.js'), read('text-import.js'), read('import-dialog.js'), read('agreement.js'),
-  `const guidelineSections = ${process.env.HISTOBIAS_PAGES === '1' ? 'window.histoCloud.guidelines' : (require('node:fs').existsSync(join(__dirname, 'guidelines-v1.5.json')) ? read('guidelines-v1.5.json').replace(/</g, '\\u003c') : '[]')};\nconst configuredHostedOrigin = ${JSON.stringify(hostedOrigin)};\nconst ppcSampleCsv = ${ppcCsv};\n${read('app.js')}`]
+const scripts = [introScript, `/*\n${yamlLicense}\n*/\n${yamlBrowser}`, read('src/shared/schema.js'), read('src/shared/workflow.js'), read('src/client/cycles.js'), read('src/client/wp3.js'), read('src/shared/text-import.js'), read('src/client/import-dialog.js'), read('src/shared/agreement.js'),
+  `const guidelineSections = ${process.env.HISTOBIAS_PAGES === '1' ? 'window.histoCloud.guidelines' : (require('node:fs').existsSync(join(rootDir, 'guidelines-v1.5.json')) ? read('guidelines-v1.5.json').replace(/</g, '\\u003c') : '[]')};\nconst configuredHostedOrigin = ${JSON.stringify(hostedOrigin)};\nconst ppcSampleCsv = ${ppcCsv};\n${read('src/client/app.js')}`]
   .map((source) => `<script>\n${source}\n</script>`).join('\n');
 // Include fonts and their licenses in each standalone assignment.
 const fonts = [['inter', 'Inter'], ['source-serif-4', 'Source Serif 4']].map(([id, name]) => {
@@ -26,12 +27,12 @@ const fonts = [['inter', 'Inter'], ['source-serif-4', 'Source Serif 4']].map(([i
   return `/* ${readFileSync(join(root, 'LICENSE'), 'utf8')} */
 @font-face { font-family: "${name}"; font-weight: 200 900; font-display: swap; src: url(data:font/woff2;base64,${file.toString('base64')}) format("woff2"); }`;
 }).join('\n');
-const html = read('workspace.html')
-  .replace('<meta http-equiv="refresh" content="0;url=index.html">', '')
-  .replace('<!-- INLINE_STYLES -->', () => `<style>\n${fonts}\n${introAsset('minified/introjs.min.css')}\n${read('styles.css')}\n</style>`)
+const html = read('src/client/workspace.html')
+  .replace('<meta http-equiv="refresh" content="0;url=../../index.html">', '')
+  .replace('<!-- INLINE_STYLES -->', () => `<style>\n${fonts}\n${introAsset('minified/introjs.min.css')}\n${read('src/client/styles.css')}\n</style>`)
   .replace('<!-- INLINE_SCRIPTS -->', () => scripts);
 
 if (process.env.HISTOBIAS_PAGES === '1') {
-  require('node:fs').mkdirSync(join(__dirname,'dist'),{recursive:true});
-  writeFileSync(join(__dirname,'dist/template.html'), html);
-} else writeFileSync(join(__dirname, 'index.html'), html);
+  require('node:fs').mkdirSync(join(rootDir,'dist'),{recursive:true});
+  writeFileSync(join(rootDir,'dist/template.html'), html);
+} else writeFileSync(join(rootDir, 'index.html'), html);

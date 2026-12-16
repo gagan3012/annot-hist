@@ -3,9 +3,10 @@
   "version": "1.0.0",
   "private": true,
   "scripts": {
-    "build:pages": "node build-pages.cjs",
-    "build": "node build-offline.cjs",
-    "start": "node hosted.mjs"
+    "build:pages": "node scripts/build-pages.cjs",
+    "build": "node scripts/build-offline.cjs",
+    "test": "node --test",
+    "start": "node src/server/hosted.mjs"
   },
   "engines": {
     "node": ">=22.13"

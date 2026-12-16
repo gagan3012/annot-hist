@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import agreement from './agreement.js';
-import workflow from './workflow.js';
+import agreement from '../src/shared/agreement.js';
+import workflow from '../src/shared/workflow.js';
 
 function batch(labels) {
   const units = labels.map((_,i)=>({start:i*2,end:i*2+1,paragraph:0}));

@@ -4,9 +4,9 @@ import {runInNewContext} from 'node:vm';
 import {mkdtemp, readFile, rm} from 'node:fs/promises';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
-import {createHostedServer} from './hosted.mjs';
-import workflow from './workflow.js';
-import schemas from './schema.js';
+import {createHostedServer} from '../src/server/hosted.mjs';
+import workflow from '../src/shared/workflow.js';
+import schemas from '../src/shared/schema.js';
 
 const sampleUnits = [{start: 0, end: 4, paragraph: 0, paragraphStart: 0, paragraphEnd: 4}];
 const passages = [{id: 'p', title: 'Test', text: 'Text', source: 'Test', sampleUnits}];
@@ -76,7 +76,7 @@ test('C2 wraps across passages before C3 and editing relocks the affected review
     workflowLevels: ['Sentence', 'Span'], window: {getSelection: () => null},
     goToUnit: index => { ctx.unitIndex = index; }, $: () => ({}), sampleCompletionMessage: s => s
   };
-  runInNewContext(await readFile(new URL('cycles.js', import.meta.url), 'utf8'), ctx);
+  runInNewContext(await readFile(new URL('../src/client/cycles.js', import.meta.url), 'utf8'), ctx);
   for (const expected of ['a1', 'b0', 'b1', 'a0']) {
     ctx.openCycle('C3');
     assert.equal(ctx.cycleId(), 'C2');
