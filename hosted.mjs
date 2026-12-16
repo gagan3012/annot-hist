@@ -177,7 +177,7 @@ export async function createHostedServer({origin, adminEmails, verifyToken, data
         const assignment = storage.assignment(responseMatch[1]);
         if (!assignment || assignment.owner !== user.subject) return send(response, 404, {error: 'Assignment not found for this coordinator.'});
         const record = storage.draft(assignment.id);
-        if (record?.status !== 'finished') return send(response, 409, {error: 'This assignment is still in progress.'});
+        if (!record) return send(response, 200, {assignment: publicAssignment(assignment), readings: {}});
         const details = publicAssignment(assignment);
         const readings = Object.fromEntries(details.passages.flatMap(({id}) => record.state.readings[id]?.A ? [[id, {A: record.state.readings[id].A}]] : []));
         return send(response, 200, {assignment: details, readings, profile: record.state.profile, workflowDirection: record.state.workflowDirection});

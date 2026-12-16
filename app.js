@@ -350,7 +350,7 @@ function renderSetup() {
   const rows = state.passages.map((item) => `<li><div><strong>${h(item.title)}</strong><small>${h(item.source)}</small></div><span class="sample-count">${unitsFor(item).length} samples</span><div class="source-previews"><button class="outline small" data-preview-passage="${h(item.id)}">Preview</button><button class="outline small" data-preview-cycles="${h(item.id)}">Preview cycles</button></div></li>`).join('');
   const links = hosted ? hosted.assignments || [] : state.offlineAssignments || [];
   $('setup').innerHTML = `<section class="panel"><div class="panel-head"><h2>Source data <span class="badge">${state.passages.length} ${state.passages.length === 1 ? 'passage' : 'passages'}</span></h2><button class="primary" id="add-passage">+ Add data</button></div><ul class="setup-list sources">${rows}</ul></section>
-    <section class="panel"><div class="panel-head"><h2>Assignments</h2>${hosted ? `<div class="object-tabs"><small class="hint" id="progress-checked">Last checked ${lastProgressCheck.toLocaleTimeString()}</small><button class="outline small" id="refresh-assignments" ${refreshingAssignments ? 'disabled' : ''}>Refresh progress</button></div>` : ''}</div><div class="setup-actions"><p>${hosted ? 'Create a private link for each annotator. Select Refresh progress to see the latest saved responses. Download CSV or JSON once an assignment is finished.' : 'Send an individual HTML copy to each annotator. Import their returned JSON to see progress and download responses.'}</p><div class="object-tabs"><button class="primary" id="share-copy">${hosted ? 'Create assignment link' : 'Create annotator copy'}</button><button class="outline" id="edit-schema">Edit schema</button>${hosted ? '' : '<button class="outline" id="import-offline-responses">Import returned JSON</button><input type="file" id="offline-responses-file" accept=".json,application/json" hidden>'}</div><p class="hint" id="assignment-status" role="status" hidden></p>
+    <section class="panel"><div class="panel-head"><h2>Assignments</h2>${hosted ? `<div class="object-tabs"><small class="hint" id="progress-checked">Last checked ${lastProgressCheck.toLocaleTimeString()}</small><button class="outline small" id="refresh-assignments" ${refreshingAssignments ? 'disabled' : ''}>Refresh progress</button></div>` : ''}</div><div class="setup-actions"><p>${hosted ? 'Create a private link for each annotator. Select Refresh progress to see the latest saved responses. Preview or download the latest work at any stage.' : 'Send an individual HTML copy to each annotator. Import their returned JSON to see progress and download responses.'}</p><div class="object-tabs"><button class="primary" id="share-copy">${hosted ? 'Create assignment link' : 'Create annotator copy'}</button><button class="outline" id="edit-schema">Edit schema</button>${hosted ? '' : '<button class="outline" id="import-offline-responses">Import returned JSON</button><input type="file" id="offline-responses-file" accept=".json,application/json" hidden>'}</div><p class="hint" id="assignment-status" role="status" hidden></p>
     <div id="assignment-list">${assignmentRows(links)}</div></div></section>`;
   if (!hosted && !offlineProgressMigrated) void migrateOfflineProgress(links);
 }
@@ -369,7 +369,7 @@ function assignmentRows(links) {
   const statuses = {'not-started': 'Not started', 'in-progress': 'In progress', finished: 'Finished', awaiting: 'Awaiting return'};
   return links.length ? `<ul class="setup-list assignment-list">${links.map(({id, name, email, assignee, annotatorName, workflowDirection, iteration, status, finished, total, sampleProgress, passCounts, lastSaved}) => {
       const stateLabel = statuses[status] || (hosted ? statuses['not-started'] : statuses.awaiting);
-      return `<li><div><strong>${h(name)}</strong><small>${h([annotatorName || assignee, email].filter(Boolean).join(' · ') || 'Unnamed annotator')}</small>${workflowDirection ? `<small>${iteration ? `Iteration ${h(iteration)} · ` : ''}${h(workflowOrderLabel(workflowDirection))}</small>` : ''}<span class="badge assignment-state ${status === 'finished' ? 'finished' : ''}">${stateLabel}</span>${total && (hosted || sampleProgress) ? `<small>${finished || 0} / ${total} samples complete</small>` : ''}</div>${hosted && total ? assignmentProgressView({workflowDirection, total, finished, passCounts, lastSaved}) : ''}<div class="object-tabs assignment-actions">${hosted ? `<button class="outline small" data-show-link="${h(id)}">Show link</button>` : ''}${status === 'finished' ? `<button class="outline small" data-response-id="${h(id)}" data-response-format="csv" aria-label="Download ${h(name)} responses as CSV">CSV</button><button class="outline small" data-response-id="${h(id)}" data-response-format="json" aria-label="Download ${h(name)} responses as JSON">JSON</button>` : ''}</div></li>`;
+      return `<li><div><strong>${h(name)}</strong><small>${h([annotatorName || assignee, email].filter(Boolean).join(' · ') || 'Unnamed annotator')}</small>${workflowDirection ? `<small>${iteration ? `Iteration ${h(iteration)} · ` : ''}${h(workflowOrderLabel(workflowDirection))}</small>` : ''}<span class="badge assignment-state ${status === 'finished' ? 'finished' : ''}">${stateLabel}</span>${total && (hosted || sampleProgress) ? `<small>${finished || 0} / ${total} samples complete</small>` : ''}</div>${hosted && total ? assignmentProgressView({workflowDirection, total, finished, passCounts, lastSaved}) : ''}<div class="object-tabs assignment-actions">${hosted ? `<button class="outline small" data-show-link="${h(id)}">Show link</button>` : ''}${hosted || status === 'finished' || status === 'in-progress' ? `<button class="outline small" data-response-id="${h(id)}" data-response-format="preview" aria-label="Preview annotations for ${h(name)}">Preview annotations</button><button class="outline small" data-response-id="${h(id)}" data-response-format="csv" aria-label="Download ${h(name)} responses as CSV">CSV</button><button class="outline small" data-response-id="${h(id)}" data-response-format="json" aria-label="Download ${h(name)} responses as JSON">JSON</button>` : ''}</div></li>`;
   }).join('')}</ul>` : '<p class="hint">Assignments appear here after you create them.</p>';
 }
 
@@ -1318,7 +1318,7 @@ function exportData(scope, returned = null) {
   const copy = returned?.assignment || assignment;
   const definition = copy ? parseSchema(copy.schema) || defaultSchema : schemaDefinition;
   const model = copy ? buildSchemaModel(definition) : schemaModel;
-  const readings = returned?.readings || state.readings;
+  const readings = returned ? returned.readings || {} : state.readings;
   const collection = returned?.assignment.passages || state.passages;
   const savedDirection = returned ? returned.assignment.workflowDirection || returned.workflowDirection || 'paragraph-first' : savedWorkflowDirection();
   const direction = normalizeWorkflowDirection(savedDirection);
@@ -1349,7 +1349,7 @@ function exportData(scope, returned = null) {
         return draft.sampleWorkflow?.[index] || progress.completed.length || progress.activeLevel ? [[index, progress]] : [];
       })),
       sentences: sourceUnits.flatMap((bounds, index) => {
-        const entry = draft.units[index];
+        const entry = draft.units?.[index];
         if (cyclePlan) {
           return workflowOrders[direction].flatMap(cycle => {
             const response = entry?.[cycle];
@@ -1361,7 +1361,8 @@ function exportData(scope, returned = null) {
           });
         }
         const reviewedLevels = progressForSample(draft, index, bounds.paragraph, savedDirection).completed;
-        return entry || reviewedLevels.length ? [{index, ...bounds, ...exportEntry(entry || emptyUnit()), reviewedLevels}] : [];
+        const saved = sampleFinished(draft, index, bounds.paragraph, savedDirection);
+        return entry || reviewedLevels.length || saved ? [{index, ...bounds, ...exportEntry(entry || emptyUnit()), reviewedLevels, saved}] : [];
       }),
       paragraphs: Object.entries(draft.paragraphs || {}).map(([index, entry]) => ({
         index: Number(index), ...entry.objects[0].anchor, unitType: 'paragraph', ...(direction === 'passes' ? {cycle: 'C3'} : {}), ...exportEntry(entry),
@@ -1654,16 +1655,83 @@ async function importOfflineResponses(file) {
   }
 }
 
+function previewResponses(data) {
+  const columns = data.cyclePlan ? workflowOrders[data.workflowDirection] : [null];
+  const summary = data.progress || summarizeOfflineResponse(data);
+  const rows = [];
+  for (const item of data.passages) {
+    const draft = item.annotations.A;
+    const entries = new Map((draft?.sentences || []).map(entry => [entry.index + '/' + (entry.cycle || ''), entry]));
+    const paragraphs = new Map((draft?.paragraphs || []).map(entry => [entry.index, entry]));
+    const quote = range => '“' + h(item.text.slice(range.start, range.end)) + '”';
+    function details(entry) {
+      const parts = [];
+      if (entry.decision && entry.decision !== 'coded') {
+        const decisions = {...relevanceChoices, none: 'No applicable labels', null: 'Irrelevant', skipped: 'Skipped'};
+        parts.push(h(Object.hasOwn(decisions, entry.decision) ? decisions[entry.decision] : entry.decision));
+      }
+      for (const span of entry.groupSpans || []) parts.push(quote(span));
+      for (const target of entry.objects || []) {
+        const anchor = target.anchor && target.scope !== 'paragraph' ? quote(target.anchor) : '';
+        const name = [h(target.name), anchor].filter(Boolean).join(' · ');
+        if (name) parts.push(name);
+        for (const label of target.codes) {
+          const evidence = (label.evidence || []).map(quote).join(', ');
+          parts.push(`<span class="chip">${h(label.value || label.code)}</span> ${evidence}`);
+        }
+      }
+      if (entry.notes) parts.push('<strong>Notes</strong> ' + h(entry.notes));
+      for (const issue of entry.issues || []) parts.push('<strong>' + h(issue.rule) + '</strong> ' + h(issue.note));
+      return parts.map(part => '<p>' + part + '</p>').join('');
+    }
+    item.units.forEach((unit, index) => {
+      const paragraph = paragraphs.get(unit.paragraph);
+      let started = Boolean(paragraph);
+      const cells = columns.map(cycle => {
+        const entry = entries.get(index + '/' + (cycle || ''));
+        const shared = paragraph && (paragraph.cycle || null) === cycle;
+        const saved = entry && (entry.saved ?? sampleFinished(draft, index, unit.paragraph, data.workflowDirection));
+        started ||= Boolean(entry);
+        return `<td><small class="${saved ? 'reviewed' : ''}">${saved ? '✓ Saved' : entry ? 'Draft' : 'Not started'}</small>
+          ${entry ? details(entry) : ''}
+          ${shared ? '<div class="shared-review"><strong>Paragraph ' + (unit.paragraph + 1) + '</strong>' + details(paragraph) + '</div>' : ''}</td>`;
+      }).join('');
+      rows.push({started, html:`<tr><th scope="row"><small>${h(item.title)} · Sample ${index + 1}</small>
+        <p dir="auto">${h(item.text.slice(unit.start, unit.end))}</p></th>${cells}</tr>`});
+    });
+  }
+  const started = rows.filter(row => row.started);
+  const labels = columns.map(id => '<th>' + (id ? id + ' · ' + cycleTitles[id] : 'Annotations') + '</th>').join('');
+  dialog('Annotation preview', `<div><strong>${h(data.copyName)}</strong> · ${h(data.annotatorName || data.annotatorEmail || data.assignedAnnotator)}
+    <p class="hint">Read only · ${summary.finished} of ${summary.total} samples complete. Drafts may change.</p></div>
+    <div class="object-tabs"><label class="check-field"><input type="checkbox" id="include-unstarted" ${!started.length ? 'checked' : ''}>Show untouched samples</label>
+      <button type="button" class="outline small" id="preview-csv">Download CSV</button>
+      <button type="button" class="outline small" id="preview-json">Download JSON</button></div>
+    <div class="preview-table"><table><thead><tr><th>Source text</th>${labels}</tr></thead><tbody id="response-rows"></tbody></table></div>`, 'Close', () => {});
+  const toggle = $('include-unstarted');
+  toggle.disabled = !started.length;
+  toggle.onchange = () => {
+    $('response-rows').innerHTML = (toggle.checked ? rows : started).map(row => row.html).join('');
+  };
+  toggle.onchange();
+  for (const type of ['csv','json']) $('preview-' + type).onclick = () => downloadResponseFile(data, type, 'collection');
+}
+
 async function downloadAdminResponses(id, format, button) {
   button.disabled = true;
   try {
     let data;
     if (hosted) {
       const response = await hostedRequest(`/api/assignments/${id}/responses`, {signal: AbortSignal.timeout(10000)});
-      if (!response.ok) throw new Error(response.status === 409 ? 'This assignment is still in progress. Refresh the list.' : 'Could not download this assignment.');
+      if (!response.ok) throw new Error('Could not load this assignment.');
       data = exportData('collection', await response.json());
     } else data = await offlineResponse(id);
     if (!data) throw new Error('Import the annotator’s returned JSON first.');
+    data.progress ??= summarizeOfflineResponse(data);
+    if (!data.passages.some(item => Object.values(item.annotations).some(draft => draft.sentences.length || draft.paragraphs?.length))) {
+      return assignmentStatus('No annotations have been saved yet for this assignment.');
+    }
+    if (format === 'preview') return previewResponses(data);
     downloadResponseFile(data, format, 'collection');
     assignmentStatus(`${format.toUpperCase()} responses downloaded.`);
   } catch (error) {
@@ -1682,6 +1750,7 @@ function responsesCsv(data) {
   if (data.workflowDirection === 'cycles') headers.push('Relevance criteria');
   const fields = Object.keys(wp3Fields).filter(key => data.passages.some(item => item.units?.some(unit => unit.metadata?.[key])));
   headers.push(...fields.map(key => wp3Fields[key]));
+  if (data.progress) headers.push('Assignment status', 'Response status');
   const rows = data.passages.flatMap((item) => Object.entries(item.annotations).flatMap(([who, draft]) =>
     [...(draft.paragraphs || []), ...draft.sentences].flatMap((sentence) => {
       const base = [item.id, item.title, item.source, who, draft.committed ? 'Submitted' : 'Draft', sentence.index + 1,
@@ -1700,7 +1769,9 @@ function responsesCsv(data) {
             (sentence.groupSpans || []).map(({start, end}) => start + ':' + end).join(' | ')] : []),
           ...(data.workflowDirection === 'passes' ? [data.cyclePlan?.showC2Context !== false] : []),
           ...(data.workflowDirection === 'cycles' ? [data.cyclePlan?.criteria || ''] : []),
-          ...fields.map(key => sentence.unitType === 'paragraph' ? '' : item.units[sentence.index]?.metadata?.[key])]);
+          ...fields.map(key => sentence.unitType === 'paragraph' ? '' : item.units[sentence.index]?.metadata?.[key]),
+          ...(data.progress ? [data.progress.status, sentence.unitType === 'paragraph' ? 'Shared paragraph' :
+            (sentence.saved ?? sampleFinished(draft, sentence.index, sentence.paragraph, data.workflowDirection)) ? 'Saved' : 'Draft'] : [])]);
       });
     })
   ));
@@ -1729,7 +1800,7 @@ function downloadResponseFile(data, format, scope) {
   const csv = format === 'csv';
   const blob = new Blob([csv ? responsesCsv(data) : JSON.stringify(data, null, 2)], {type: csv ? 'text/csv;charset=utf-8' : 'application/json'});
   const prefix = data.copyId ? `${filenamePart(data.copyName)}-${data.copyId.slice(0, 8)}-` : '';
-  downloadFile(blob, `histobias-${prefix}${scope === 'passage' ? 'passage' : 'responses'}.${format}`);
+  downloadFile(blob, `histobias-${prefix}${data.progress && data.progress.status !== 'finished' ? 'partial-' : ''}${scope === 'passage' ? 'passage' : 'responses'}.${format}`);
 }
 
 function downloadFile(blob, filename) {

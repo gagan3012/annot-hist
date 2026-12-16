@@ -92,8 +92,8 @@ begin
     secret := replace(gen_random_uuid()::text || gen_random_uuid()::text,'-','');
     update histobias.assignments set password_digest=sha256(convert_to(secret,'UTF8')) where id=aid and owner_id=actor;
     return jsonb_build_object('password',secret);
-  elsif op = 'responses' and a.finished=a.total then
-    return jsonb_build_object('assignment',a.snapshot,'readings',a.draft->'readings','profile',a.draft->'profile');
+  elsif op = 'responses' then
+    return jsonb_build_object('assignment',a.snapshot,'readings',coalesce(a.draft->'readings','{}'::jsonb),'profile',a.draft->'profile');
   end if;
   raise insufficient_privilege;
 end;

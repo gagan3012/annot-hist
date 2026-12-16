@@ -639,3 +639,6 @@ dialog:has(.invite) .panel-foot { position:sticky; bottom:0; background:var(--pa
 .assignment-meter { display:flex; align-items:center; gap:.6rem; font-size:.84rem; font-variant-numeric:tabular-nums; }
 .assignment-meter progress { flex:1; min-width:60px; height:.5rem; accent-color:var(--green); }
 .assignment-meter span:last-child { min-width:4rem; text-align:right; }
+
+.shared-review { margin-top:.7rem; border-top:1px solid var(--line); padding-top:.55rem; }
+#response-rows p {white-space:pre-wrap;}

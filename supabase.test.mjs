@@ -34,11 +34,16 @@ test('private assignments, rotation, stale writes and portable drafts', async t=
   await db.exec("set role anon; set app.actor=''");
   await assert.rejects(rpc('open',{id,password:'wrong'}));
   await assert.rejects(rpc('backup'));
+  await assert.rejects(rpc('responses',{id}));
   assert.equal((await rpc('open',access)).assignment.id,id);
   const save={...access,state,revision:0,finished:0};
   assert.equal((await rpc('save',save)).revision,1);
   assert.equal((await rpc('save',save)).revision,null);
   await db.exec("set role authenticated; set app.actor='00000000-0000-0000-0000-000000000001'");
+  assert.deepEqual((await rpc('responses',{id})).readings,state.readings);
+  await db.exec("reset role; insert into histobias.allowed_emails values ('outsider@example.org'); set role authenticated; set app.actor='00000000-0000-0000-0000-000000000002'");
+  await assert.rejects(rpc('responses',{id}));
+  await db.exec("set app.actor='00000000-0000-0000-0000-000000000001'");
   const rotated=await rpc('rotate',{id});
   await assert.rejects(rpc('open',access));
   assert.deepEqual((await rpc('open',{id,...rotated})).state,state);
