@@ -1,0 +1,11 @@
+node_modules/
+.histobias-data/
+.env
+.env.*
+
+dist/
+BTP-samples.csv
+smoke-temp.html
+*.rrze.json
+guidelines-v1.5.json
+index.html

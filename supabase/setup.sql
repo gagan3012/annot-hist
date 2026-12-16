@@ -1,0 +1,96 @@
+-- Apply once per Supabase project in the SQL editor. No user is an admin by default.
+begin;
+create schema if not exists histobias;
+revoke all on schema histobias from public, anon, authenticated;
+create table if not exists histobias.allowed_emails (email text primary key);
+alter table histobias.allowed_emails enable row level security;
+create table if not exists histobias.codebook (id boolean primary key default true check(id), sections jsonb not null);
+alter table histobias.codebook enable row level security;
+create table if not exists histobias.organizers (
+  id uuid primary key references auth.users(id), workspace jsonb, revision integer not null default 0
+);
+create table if not exists histobias.assignments (
+  id uuid primary key, owner_id uuid not null references histobias.organizers,
+  created_at timestamptz not null default now(), snapshot jsonb not null, password_digest bytea not null,
+  total integer not null check(total > 0), finished integer not null default 0,
+  revision integer not null default 0, draft jsonb
+);
+alter table histobias.organizers enable row level security;
+alter table histobias.assignments enable row level security;
+revoke all on all tables in schema histobias from public, anon, authenticated;
+
+-- Passwords are generated random capabilities (two UUIDs), never user-selected.
+-- Only this RPC can access the private tables. All operations check the principal.
+create or replace function public.histo_api(op text, args jsonb default '{}')
+returns jsonb language plpgsql security definer set search_path = '' as $$
+declare
+  actor uuid := auth.uid();
+  aid uuid := (args->>'id')::uuid;
+  a histobias.assignments;
+  secret text;
+  result jsonb;
+  n integer;
+  rev integer;
+  payload jsonb := args->'assignment';
+begin
+  if op in ('open','save') then
+    select * into a from histobias.assignments where id = aid
+      and password_digest = sha256(convert_to(args->>'password','UTF8')) for update;
+    if not found then raise insufficient_privilege; end if;
+    if op = 'open' then
+      return jsonb_build_object('assignment',a.snapshot,'guidelines',(select sections from histobias.codebook),'state',a.draft,'revision',a.revision);
+    end if;
+    n := (args->>'finished')::integer;
+    if n is null or n < 0 or n > a.total or jsonb_typeof(args->'state'->'readings') is distinct from 'object'
+      then raise invalid_parameter_value; end if;
+    update histobias.assignments set draft = (args->'state') - 'passages', finished = n, revision = revision + 1
+      where id = aid and revision = (args->>'revision')::integer returning revision into rev;
+    return jsonb_build_object('revision',rev);
+  end if;
+  if actor is null or not exists(
+    select 1 from auth.users u join histobias.allowed_emails e on e.email = lower(u.email)
+    where u.id = actor and u.email_confirmed_at is not null and not coalesce(u.is_anonymous,false)
+  ) then raise insufficient_privilege; end if;
+  insert into histobias.organizers(id) values(actor) on conflict do nothing;
+  if op = 'workspace' then
+    select jsonb_build_object('state',workspace,'guidelines',(select sections from histobias.codebook),'revision',revision) into result from histobias.organizers where id = actor;
+    return result;
+  elsif op = 'save_workspace' then
+    update histobias.organizers set workspace = args->'state', revision = revision + 1
+      where id = actor and revision = (args->>'revision')::integer returning revision into rev;
+    return jsonb_build_object('revision',rev);
+  elsif op = 'list' then
+    select jsonb_agg(jsonb_build_object('id',id,'name',snapshot->'name','email',snapshot->'email',
+      'workflowDirection',snapshot->'workflowDirection','iteration',snapshot#>'{schema,cyclePlan,iteration}',
+      'annotatorName',draft#>>'{profile,name}','total',total,'finished',finished,
+      'status',case when finished=total then 'finished' when revision>0 then 'in-progress' else 'not-started' end)
+      order by created_at desc) into result from histobias.assignments where owner_id = actor;
+    return coalesce(result,'[]');
+  elsif op = 'backup' then
+    select jsonb_agg(jsonb_build_object('assignment',snapshot,'state',draft,'revision',revision))
+      into result from histobias.assignments where owner_id = actor;
+    return jsonb_build_object('format','histobias-rrze-1','assignments',coalesce(result,'[]'),
+      'guidelines',(select sections from histobias.codebook),'workspace',(select workspace from histobias.organizers where id=actor));
+  elsif op = 'create' then
+    aid := gen_random_uuid();
+    secret := replace(gen_random_uuid()::text || gen_random_uuid()::text,'-','');
+    select sum(jsonb_array_length(p->'sampleUnits')) into n from jsonb_array_elements(payload->'passages') p;
+    insert into histobias.assignments(id,owner_id,snapshot,password_digest,total) values
+      (aid,actor,payload || jsonb_build_object('id',aid),sha256(convert_to(secret,'UTF8')),n);
+    return jsonb_build_object('id',aid,'password',secret,'total',n,'finished',0,'status','not-started');
+  end if;
+  select * into a from histobias.assignments where id=aid and owner_id=actor;
+  if not found then raise insufficient_privilege; end if;
+  if op = 'rotate' then
+    secret := replace(gen_random_uuid()::text || gen_random_uuid()::text,'-','');
+    update histobias.assignments set password_digest=sha256(convert_to(secret,'UTF8')) where id=aid and owner_id=actor;
+    return jsonb_build_object('password',secret);
+  elsif op = 'responses' and a.finished=a.total then
+    return jsonb_build_object('assignment',a.snapshot,'readings',a.draft->'readings','profile',a.draft->'profile');
+  end if;
+  raise insufficient_privilege;
+end;
+$$;
+revoke all on function public.histo_api(text,jsonb) from public;
+grant execute on function public.histo_api(text,jsonb) to anon, authenticated;
+commit;

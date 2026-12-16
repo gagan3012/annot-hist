@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <meta http-equiv="refresh" content="0;url=index.html">
+  <title>HistoBias · Annotation Lab</title>
+  <!-- INLINE_STYLES -->
+</head>
+<body>
+  <header class="top">
+    <div class="brand"><div class="mark" aria-hidden="true"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 5v14M19 5v14M5 12h14M9 8h6M9 16h6"/></svg></div><div>HistoBias <span>Annotation Lab</span></div></div>
+    <nav aria-label="Workspace"><button id="setup-tab">Setup</button><button id="edit-tab">Annotate</button><button id="guide-tab">Codebook</button></nav>
+    <div class="actions">
+      <button id="theme" type="button" aria-label="Switch to dark mode">
+        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path class="moon" d="M20.9 13A9 9 0 0 1 11 3a9 9 0 1 0 9.9 10Z"/>
+          <g class="sun"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></g>
+        </svg>
+      </button><button class="outline" id="profile" hidden>Profile</button><button class="outline small" id="export">Download responses <span aria-hidden="true">↓</span></button></div>
+  </header>
+  <main>
+    <div class="intro"><div><h1 id="page-title">Annotation workspace</h1><p id="page-description">Read the passage, identify speech objects, and ground your codes in the text.</p></div><div class="save-status"><button id="interface-tour" class="outline small" type="button">Get to know the interface</button><button class="outline small" id="quick-start" aria-haspopup="dialog" hidden>Quick start</button><span class="saved" id="saved" role="status"></span><button class="quiet" id="retry-save" hidden>Retry save</button></div></div>
+    <section id="preview-actions" class="practice-guide panel" hidden>
+      <div><strong>Temporary preview</strong><p class="hint">Complete C2 across all samples before starting C3. Leaving this preview discards your answers.</p></div>
+      <div class="practice-actions"><button class="outline small" id="preview-data">Preview data</button><button class="primary small" id="leave-preview">Back to Setup</button></div>
+    </section>
+    <div id="setup" class="setup-grid" hidden></div>
+    <section class="practice-guide panel" id="practice-guide" aria-labelledby="practice-heading" hidden>
+      <div>
+        <h2 id="practice-heading" tabindex="-1">Try the Quick Start example</h2>
+        <p>Choose <strong>Stance → Negative</strong> for the whole sentence. Then highlight <strong lang="de">„Radio Moskau“</strong> and choose <strong>Reasoning → Metaphor or symbolism</strong>. Review both labels in <strong>Categories</strong>, then choose <strong>Save and Next</strong> in the bottom bar.</p>
+        <p class="hint" id="practice-count" role="status"></p>
+      </div>
+      <div class="practice-actions">
+        <button class="outline small" id="practice-select" type="button">Select „Radio Moskau“</button>
+        <button class="quiet" id="practice-exit" type="button">Exit practice</button>
+      </div>
+    </section>
+    <div id="editor">
+      <div id="editor-panels" class="workspace">
+        <aside class="panel corpus">
+          <div class="panel-head"><h2>Passages</h2><button class="toggle-rail" id="toggle-rail" aria-expanded="true" aria-controls="passage-list" aria-label="Toggle passages" title="Toggle passages"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M10 4v16"/></svg></button></div>
+          <div id="passage-list">
+            <input id="passage-search" type="search" aria-label="Search passages" placeholder="Search passages">
+            <div id="passages"></div>
+            <p class="hint" id="no-passages" hidden>No matching passages</p>
+          </div>
+        </aside>
+        <section class="panel reader" aria-labelledby="passage-title"><div class="panel-head"><div><div class="eyebrow" id="passage-source"></div><h2 id="passage-title"></h2></div><span class="badge" id="passage-index"></span></div><div class="reading-body" id="reading"></div><div class="panel-foot reading-foot"><span id="reading-status" role="status"></span><button id="attach" class="small primary">Attach selection</button></div></section>
+        <section class="panel inspector" aria-labelledby="inspector-title"><div class="panel-head"><h2 id="inspector-title">Categories</h2><span class="badge" id="schema-badge">HistoBias</span></div><div id="annotation"></div></section>
+      </div>
+      <div id="sample-action-bar" class="panel panel-foot annotation-footer" role="group" aria-label="Sample actions"></div>
+    </div>
+    <section id="codebook" hidden></section>
+    <section id="schema-editor" hidden></section>
+  </main>
+  <footer><span>HistoBias Annotation Lab</span><span>Local pilot workspace</span></footer>
+  <dialog id="modal" aria-labelledby="modal-title"></dialog>
+  <script id="assignment-payload" type="application/json">null</script>
+  <script id="hosted-payload" type="application/json">null</script>
+  <!-- INLINE_SCRIPTS -->
+</body>
+</html>

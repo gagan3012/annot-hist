@@ -1,0 +1,25 @@
+[Unit]
+Description=HistoBias Annotation Lab
+Wants=network-online.target
+After=network-online.target
+RequiresMountsFor=/var/lib/histobias
+
+[Service]
+Type=simple
+User=histobias
+Group=histobias
+WorkingDirectory=/opt/histobias
+EnvironmentFile=/etc/histobias.env
+ExecStart=/usr/bin/node /opt/histobias/hosted.mjs
+StateDirectory=histobias
+StateDirectoryMode=0700
+UMask=0077
+Restart=on-failure
+RestartSec=5s
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+
+[Install]
+WantedBy=multi-user.target
