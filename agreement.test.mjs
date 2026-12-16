@@ -57,3 +57,34 @@ test('regular workflow comparison respects save state and skipped samples',()=>{
   draft(a).sentences[2].saved=false;
   assert.equal(compare(a,a)[0].rows.length,1);
 });
+
+test('three annotators: complete-case nominal agreement and pooled span F1',()=>{
+  const sets=[batch([['a'],['b'],['b']]),batch([['a'],['a'],['b']]),batch([['a'],['b'],null])];
+  draft(sets[2]).sentences[0].groupSpans=[{start:0,end:2}];
+  const [g]=agreement.compareGroup(sets,workflow.sampleFinished);
+  const close=(a,b)=>assert.ok(Math.abs(a-b)<1e-10);
+  assert.equal(g.shared,3);
+  assert.equal(g.rows.length,2);
+  assert.equal(g.rate,0.5);
+  close(g.observed,2/3);
+  close(g.fleiss,0.25);
+  close(g.alpha,0.375);
+  close(g.f1,2/3);
+  close(g.labels.get('a').fleiss,0.25);
+  assert.deepEqual(g.labels.get('a').uses,[1,2,1]);
+  assert.equal(agreement.compareGroup(sets.reverse(),workflow.sampleFinished)[0].alpha,g.alpha);
+});
+test('constant ratings, absent spans and a four-way split',()=>{
+  const same=batch([[]]);
+  const [g]=agreement.compareGroup([same,same,same],workflow.sampleFinished);
+  assert.equal(g.rate,1);
+  assert.equal(g.alpha,null);
+  assert.equal(g.fleiss,null);
+  const sets=['a','b','c','d'].map(x=>batch([[x]]));
+  sets.forEach(d=>draft(d).sentences[0].groupSpans=[]);
+  const [split]=agreement.compareGroup(sets,workflow.sampleFinished);
+  assert.equal(split.f1,null);
+  assert.equal(split.observed,0);
+  assert.equal(split.alpha,0);
+  assert.ok(Math.abs(split.fleiss+1/3)<1e-10);
+});

@@ -661,3 +661,8 @@ dialog:has(.invite) .panel-foot { position:sticky; bottom:0; background:var(--pa
 .agreement-filter { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:.5rem; margin:1rem 0 .6rem; }
 .agreement-detail th .badge { margin-top:.6rem; white-space:normal; }
 @media(max-width:720px) { .agreement-controls { grid-template-columns:minmax(0,1fr); } }
+
+#rater-selectors {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(290px,100%),1fr));gap:.65rem;margin:1rem 0;}
+.rater-row { display:flex;gap:.45rem;min-width:0; }
+.rater-row select { min-width:0; width:100%; text-overflow:ellipsis; }
+#agreement .agreement-method table th:first-child { width:24%; }
