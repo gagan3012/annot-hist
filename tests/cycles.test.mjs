@@ -45,7 +45,7 @@ for (const workflowDirection of ['passes', 'cycles']) test(workflowDirection + '
     return data;
   };
   const plan = workflowDirection === 'passes' ? {...cyclePlan, showC2Context: false} : cyclePlan;
-  const {id} = await request('/api/assignments', 'POST', {name: 'Pilot', email, sections, passages,
+  const {id} = await request('/api/assignments', 'POST', {name: 'Pilot', language: 'tr', email, sections, passages,
     schema: {...schemas.defaultSchema, cyclePlan: plan}, workflowDirection});
   const cycles = {};
   for (const [revision, phase] of workflow.workflowOrders[workflowDirection].entries()) {
@@ -61,6 +61,7 @@ for (const workflowDirection of ['passes', 'cycles']) test(workflowDirection + '
     assert.equal(status.finished, phase === 'C3' ? 1 : 0);
   }
   const response = await request('/api/assignments/' + id + '/responses');
+  assert.equal(response.assignment.language, 'tr');
   assert.deepEqual(response.assignment.schema.cyclePlan, plan);
 });
 

@@ -76,7 +76,8 @@ function validPassage(passage) {
 function assignmentFrom(body) {
   if (!object(body)) return null;
   const email = normalizeEmail(body.email);
-  const {name, sections, passages} = body;
+  const {name, language, sections, passages} = body;
+  if (language != null && (typeof language !== 'string' || !Object.hasOwn(workflow.assignmentLanguages, language))) return null;
   const workflowDirection = normalizeWorkflowDirection(body.workflowDirection);
   const schema = body.schema ? parseSchema(body.schema) : defaultSchema;
   const categoryIds = new Set(schema?.categories.map(({id}) => id));
@@ -91,7 +92,7 @@ function assignmentFrom(body) {
       ...(workflowDirection === 'passes' ? {showC2Context: plan.showC2Context !== false} : {}),
       mapping: Object.fromEntries(sections.map(id => [id, plan.mapping[id]]))};
   }
-  return {id: randomUUID(), email, name: name.trim(), workflowDirection, schema: sentenceSpanSchema(schema), sections: [...new Set(sections)], passages};
+  return {id: randomUUID(), email, name: name.trim(), language, workflowDirection, schema: sentenceSpanSchema(schema), sections: [...new Set(sections)], passages};
 }
 
 function stateFor(body, assignment) {
@@ -118,7 +119,7 @@ function embed(html, id, value) {
 }
 
 function signedInHome(email, assignments) {
-  return `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Your HistoBias assignments</title><style>body{font:16px/1.5 system-ui,sans-serif;max-width:38rem;margin:3rem auto;padding:0 1rem}li{margin:.65rem 0}a{color:#214e83}</style><main><h1>Your HistoBias assignments</h1><p>Signed in as ${escape(email)}</p>${assignments.length ? `<ul>${assignments.map(({id, name}) => `<li><a href="/a/${id}">${escape(name)}</a></li>`).join('')}</ul>` : '<p>Your assignments will appear here when an admin creates them.</p>'}<p><a href="/cdn-cgi/access/logout">Sign out</a></p></main></html>`;
+  return `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Your HistoBias assignments</title><style>body{font:16px/1.5 system-ui,sans-serif;max-width:38rem;margin:3rem auto;padding:0 1rem}li{margin:.65rem 0}a{color:#214e83}</style><main><h1>Your HistoBias assignments</h1><p>Signed in as ${escape(email)}</p>${assignments.length ? `<ul>${assignments.map(({id, name, language}) => `<li><a href="/a/${id}">${escape(workflow.assignmentTitle(name, language))}</a></li>`).join('')}</ul>` : '<p>Your assignments will appear here when an admin creates them.</p>'}<p><a href="/cdn-cgi/access/logout">Sign out</a></p></main></html>`;
 }
 
 export async function createHostedServer({origin, adminEmails, verifyToken, dataDir, html}) {
@@ -127,7 +128,7 @@ export async function createHostedServer({origin, adminEmails, verifyToken, data
   const scriptHashes = [...template.matchAll(/<script>([\s\S]*?)<\/script>/g)]
     .map(([, script]) => `'sha256-${createHash('sha256').update(script).digest('base64')}'`);
   const policy = `default-src 'none'; script-src ${scriptHashes.join(' ')}; style-src 'unsafe-inline'; font-src data:; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'`;
-  const publicAssignment = ({id, name, email, sections, workflowDirection, schema}) => ({id, name, email, sections, passages: storage.passages(id), workflowDirection, schema});
+  const publicAssignment = ({id, name, language, email, sections, workflowDirection, schema}) => ({id, name, language, email, sections, passages: storage.passages(id), workflowDirection, schema});
 
   function workspace(response, user, path, draft, assignment) {
     const hosted = {email: user.email, statePath: `${path}/api/state`, revision: draft?.revision || 0,

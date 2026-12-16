@@ -55,11 +55,17 @@ Save the schema. In the assignment form, check that **Rhetorical tone** is selec
 
 ## 3. Configure comparable assignments
 
-![Assignment form showing the annotator, workflow, iteration settings and passage list](images/assignment.png)
+![Assignment form showing the language dropdown, iteration settings and passage list](images/assignment.png)
 
-1. Enter a recognizable assignment name and the recipient’s email. Choose **C2 then C3** for two passes. This workflow assumes relevance screening happened separately.
+1. Enter a recognizable assignment name and the recipient’s email. Select the language of the texts under **Assignment language**. Choose from German (`de`), English (`en`), Italian (`it`), Polish (`pl`) and Turkish (`tr`). Choose **C2 then C3** for two passes. This workflow assumes relevance screening happened separately.
 2. Set the iteration number. Leave **Show C2 groups and spans during C3** checked to show each person their own read-only highlights. Clear it to hide that context. Record what changed in the guidelines and why.
 3. Select the passages and check the category mapping below them. Create the link. For an agreement study, reuse the **same imported passages**, iteration, workflow, visibility setting and category mapping for each person. Reimporting identical text can create different sample identities.
+
+### Keep language runs separate
+
+Create one assignment per language for each annotator. The selected code appears alongside the assignment name and in downloaded filenames. It identifies the run and leaves the interface and source text unchanged. Filter exports by **Assignment language** in CSV or the top-level `language` field in JSON. The separate CSV **Language** column, when present, comes from the source material.
+
+Agreement comparisons reject conflicting language codes. Older assignments without a code still work. Check their source texts before including them in a comparison.
 
 ## 4. Share access privately
 

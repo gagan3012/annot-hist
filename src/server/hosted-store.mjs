@@ -63,7 +63,11 @@ export async function openHostedStore(dataDir) {
         annotator_name TEXT NOT NULL
       ) STRICT;
     `);
-    const insertAssignment = db.prepare('INSERT INTO assignments VALUES (?, ?, ?, ?, ?, ?, ?, ?)');
+    // Older databases have no assignment language. Leave existing rows unclassified.
+    if (!db.prepare('PRAGMA table_info(assignments)').all().some(column => column.name === 'language')) {
+      db.exec('ALTER TABLE assignments ADD COLUMN language TEXT');
+    }
+    const insertAssignment = db.prepare('INSERT INTO assignments (id, owner, email, name, direction, schema, sections, total, language) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)');
     const insertPassage = db.prepare('INSERT OR IGNORE INTO passages VALUES (?, ?, ?, ?, ?)');
     const linkPassage = db.prepare('INSERT INTO assignment_passages VALUES (?, ?, ?)');
     const findAssignment = db.prepare('SELECT * FROM assignments WHERE id = ?');
@@ -81,12 +85,12 @@ export async function openHostedStore(dataDir) {
         revision = excluded.revision, subject_hash = excluded.subject_hash, state = excluded.state,
         status = excluded.status, finished = excluded.finished, annotator_name = excluded.annotator_name`);
     const saveDetails = db.prepare('INSERT OR REPLACE INTO progress_details VALUES (?, ?, ?)');
-    const listOwner = db.prepare(`SELECT a.id, a.name, a.email, a.direction AS workflowDirection, a.total,
+    const listOwner = db.prepare(`SELECT a.id, a.name, a.language, a.email, a.direction AS workflowDirection, a.total,
       json_extract(a.schema, '$.cyclePlan.iteration') AS iteration,
       COALESCE(d.status, 'not-started') AS status, COALESCE(d.finished, 0) AS finished,
       COALESCE(d.annotator_name, '') AS annotatorName, p.last_saved AS lastSaved, p.counts AS counts
       FROM assignments AS a LEFT JOIN assignment_drafts AS d USING (id) LEFT JOIN progress_details AS p USING (id) WHERE a.owner = ? ORDER BY a.rowid DESC`);
-    const listAnnotator = db.prepare('SELECT id, name FROM assignments WHERE email = ? ORDER BY rowid DESC');
+    const listAnnotator = db.prepare('SELECT id, name, language FROM assignments WHERE email = ? ORDER BY rowid DESC');
     const migrated = db.prepare("SELECT 1 FROM migrations WHERE name = 'legacy-json'");
 
     function transaction(write) {
@@ -104,7 +108,7 @@ export async function openHostedStore(dataDir) {
     function writeAssignment(assignment, owner) {
       const {id, email, name, workflowDirection, schema, sections, passages} = assignment;
       const total = passages.reduce((sum, passage) => sum + passage.sampleUnits.length, 0);
-      insertAssignment.run(id, owner, email, name, workflowDirection || null, JSON.stringify(schema ?? null), JSON.stringify(sections), total);
+      insertAssignment.run(id, owner, email, name, workflowDirection || null, JSON.stringify(schema ?? null), JSON.stringify(sections), total, assignment.language || null);
       passages.forEach(({text, sampleUnits, ...metadata}, position) => {
         const fields = [JSON.stringify(metadata), text, JSON.stringify(sampleUnits)];
         const snapshot = digest(JSON.stringify(fields));
@@ -154,7 +158,7 @@ export async function openHostedStore(dataDir) {
       createAssignment: (assignment, owner) => transaction(() => writeAssignment(assignment, owner)),
       assignment(id) {
         const row = findAssignment.get(id);
-        return row ? {id: row.id, name: row.name, email: row.email, owner: row.owner, workflowDirection: row.direction, schema: JSON.parse(row.schema), sections: JSON.parse(row.sections)} : null;
+        return row ? {id: row.id, name: row.name, language: row.language, email: row.email, owner: row.owner, workflowDirection: row.direction, schema: JSON.parse(row.schema), sections: JSON.parse(row.sections)} : null;
       },
       passages: (id) => findPassages.all(id).map(({metadata, text, sample_units}) => ({...JSON.parse(metadata), text, sampleUnits: JSON.parse(sample_units)})),
       forCoordinator: (subject) => listOwner.all(subject).map(({counts, ...row}) => ({...row, passCounts: JSON.parse(counts || '{}')})),

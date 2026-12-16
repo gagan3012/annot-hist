@@ -26,8 +26,9 @@ test('private assignments, rotation, stale writes and portable drafts', async t=
   await db.exec("set app.actor='00000000-0000-0000-0000-000000000001'");
   await rpc('save_workspace',{revision:0,state:{readings:{}}});
   assert.equal((await rpc('workspace')).revision,1);
-  const assignment={name:'Test',email:'reader@example.org',sections:['1.1'],schema:{},workflowDirection:'passes',
+  const assignment={name:'Test',language:'pl',email:'reader@example.org',sections:['1.1'],schema:{},workflowDirection:'passes',
     passages:[{id:'p',text:'Hi',sampleUnits:[{start:0,end:2,paragraph:0}]}]};
+  await assert.rejects(rpc('create',{assignment:{...assignment,language:'xx'}}));
   const {id,password}=await rpc('create',{assignment});
   const access={id,password};
   const state={readings:{p:{A:{sampleWorkflow:{0:{cycles:{C2:{saved:true}}}}}}}};
@@ -48,6 +49,7 @@ test('private assignments, rotation, stale writes and portable drafts', async t=
   await assert.rejects(rpc('open',access));
   assert.deepEqual((await rpc('open',{id,...rotated})).state,state);
   const [summary] = await rpc('list');
+  assert.equal(summary.language,'pl');
   assert.equal(summary.status,'in-progress');
   assert.deepEqual(summary.passCounts,{C1:0,C2:1,C3:0});
   assert.ok(Date.parse(summary.lastSaved));
@@ -59,6 +61,7 @@ test('private assignments, rotation, stale writes and portable drafts', async t=
   await restore(file,directory,'rrze-user');
   const store=await openHostedStore(directory);
   try {
+    assert.equal(store.forCoordinator('rrze-user')[0].language,'pl');
     assert.equal(store.forCoordinator('rrze-user')[0].id,id);
     assert.deepEqual(store.draft(id).state,state);
   } finally {store.close();}

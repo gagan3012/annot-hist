@@ -87,6 +87,9 @@ function compareAnnotations(left, right, isFinished) {
 function compareGroup(data, isFinished) {
   const raters = data.length;
   if (raters < 2) throw Error('Choose at least two annotators.');
+  if (new Set(data.map(item => item.language).filter(Boolean)).size > 1) {
+    throw Error('Choose assignments in the same language.');
+  }
   if (new Set(data.map(agreementSignature)).size !== 1) {
     throw Error('Choose assignments from the same iteration with matching guidelines, categories and cycle mapping.');
   }
@@ -150,7 +153,7 @@ if (typeof module !== 'undefined') module.exports = {compareAnnotations, compare
 function setupAgreement(links) {
   const panel = $('agreement');
   const choices = links.filter(item => hosted || item.received);
-  const title = item => [item.annotatorName || item.assignee, item.email, item.name,
+  const title = item => [item.language?.toUpperCase(), item.annotatorName || item.assignee, item.email, item.name,
     item.iteration && 'Iter. ' + item.iteration, item.id.slice(0,6)].filter(Boolean).join(' · ');
   panel.innerHTML = `<div class="panel-head"><h2>Inter-annotator agreement</h2><span class="badge" id="rater-count">Pairwise</span></div>
     <div class="agreement-body">
@@ -182,7 +185,7 @@ function setupAgreement(links) {
     select.setAttribute('aria-label','Annotator assignment');
     for (const item of choices) select.add(new Option(title(item),item.id));
     const unused = item => !existing.some(other=>person(item)===person(other));
-    const preferred = choices.findIndex(item => unused(item) && choices[0].iteration === item.iteration);
+    const preferred = choices.findIndex(item => unused(item) && choices[0].iteration === item.iteration && choices[0].language === item.language);
     select.selectedIndex = Math.max(0, preferred >= 0 ? preferred : choices.findIndex(unused));
     select.onchange = reset;
     row.append(select);

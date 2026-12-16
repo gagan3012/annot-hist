@@ -318,7 +318,7 @@ function render() {
   document.body.dataset.page = page;
   const headings = {
     setup: ['Annotation setup', 'Prepare source material, review the codebook and assign passages to annotators.'],
-    edit: practice ? ['Practice example', 'Try the example from Quick Start. Your practice stays separate from your assignment.'] : [assignment?.name || 'Annotation preview', 'Read the sample, then label the whole sentence or highlight specific words.'],
+    edit: practice ? ['Practice example', 'Try the example from Quick Start. Your practice stays separate from your assignment.'] : [assignment ? assignmentTitle(assignment.name, assignment.language) : 'Annotation preview', 'Read the sample, then label the whole sentence or highlight specific words.'],
     guide: ['Codebook', `Browse the categories and labels in ${schemaDefinition.name}.`],
     schema: ['Edit annotation schema', 'The saved schema will be used for new assignments.'],
   };
@@ -368,9 +368,9 @@ function assignmentProgressView({workflowDirection, total, finished, passCounts,
 
 function assignmentRows(links) {
   const statuses = {'not-started': 'Not started', 'in-progress': 'In progress', finished: 'Finished', awaiting: 'Awaiting return'};
-  return links.length ? `<ul class="setup-list assignment-list">${links.map(({id, name, email, assignee, annotatorName, workflowDirection, iteration, status, finished, total, sampleProgress, passCounts, lastSaved}) => {
+  return links.length ? `<ul class="setup-list assignment-list">${links.map(({id, name, language, email, assignee, annotatorName, workflowDirection, iteration, status, finished, total, sampleProgress, passCounts, lastSaved}) => {
       const stateLabel = statuses[status] || (hosted ? statuses['not-started'] : statuses.awaiting);
-      return `<li><div><strong>${h(name)}</strong><small>${h([annotatorName || assignee, email].filter(Boolean).join(' · ') || 'Unnamed annotator')}</small>${workflowDirection ? `<small>${iteration ? `Iteration ${h(iteration)} · ` : ''}${h(workflowOrderLabel(workflowDirection))}</small>` : ''}<span class="badge assignment-state ${status === 'finished' ? 'finished' : ''}">${stateLabel}</span>${total && (hosted || sampleProgress) ? `<small>${finished || 0} / ${total} samples complete</small>` : ''}</div>${hosted && total ? assignmentProgressView({workflowDirection, total, finished, passCounts, lastSaved}) : ''}<div class="object-tabs assignment-actions">${hosted ? `<button class="outline small" data-show-link="${h(id)}">Show link</button>` : ''}${hosted || status === 'finished' || status === 'in-progress' ? `<button class="outline small" data-response-id="${h(id)}" data-response-format="preview" aria-label="Preview annotations for ${h(name)}">Preview annotations</button><button class="outline small" data-response-id="${h(id)}" data-response-format="csv" aria-label="Download ${h(name)} responses as CSV">CSV</button><button class="outline small" data-response-id="${h(id)}" data-response-format="json" aria-label="Download ${h(name)} responses as JSON">JSON</button>` : ''}</div></li>`;
+      return `<li><div><strong>${h(assignmentTitle(name, language))}</strong><small>${h([annotatorName || assignee, email].filter(Boolean).join(' · ') || 'Unnamed annotator')}</small>${workflowDirection ? `<small>${iteration ? `Iteration ${h(iteration)} · ` : ''}${h(workflowOrderLabel(workflowDirection))}</small>` : ''}<span class="badge assignment-state ${status === 'finished' ? 'finished' : ''}">${stateLabel}</span>${total && (hosted || sampleProgress) ? `<small>${finished || 0} / ${total} samples complete</small>` : ''}</div>${hosted && total ? assignmentProgressView({workflowDirection, total, finished, passCounts, lastSaved}) : ''}<div class="object-tabs assignment-actions">${hosted ? `<button class="outline small" data-show-link="${h(id)}">Show link</button>` : ''}${hosted || status === 'finished' || status === 'in-progress' ? `<button class="outline small" data-response-id="${h(id)}" data-response-format="preview" aria-label="Preview annotations for ${h(name)}">Preview annotations</button><button class="outline small" data-response-id="${h(id)}" data-response-format="csv" aria-label="Download ${h(name)} responses as CSV">CSV</button><button class="outline small" data-response-id="${h(id)}" data-response-format="json" aria-label="Download ${h(name)} responses as JSON">JSON</button>` : ''}</div></li>`;
   }).join('')}</ul>` : '<p class="hint">Assignments appear here after you create them.</p>';
 }
 
@@ -1372,7 +1372,7 @@ function exportData(scope, returned = null) {
     const {sampleUnits, ...source} = item;
     return {...source, units: sourceUnits, annotations};
   });
-  const metadata = copy ? {copyId: copy.id, copyName: copy.name, categories: copy.sections, assignedAnnotator: copy.assignee || '',
+  const metadata = copy ? {copyId: copy.id, copyName: copy.name, language: copy.language || '', categories: copy.sections, assignedAnnotator: copy.assignee || '',
     progress: assignmentProgress(collection, (id) => readings[id]?.[reader], savedDirection)} : {};
   if (returned) {
     metadata.annotatorEmail = returned.assignment.email;
@@ -1392,12 +1392,21 @@ function createAnnotatorCopy() {
   dialog(hosted ? 'Create assignment link' : 'Create annotator copy', `<p>${cloud ? 'The email identifies the assignment for future migration. Anyone with the link and its generated password can open it. Share them separately.' : hosted ? 'The annotator signs in with the email you enter here.' : 'Choose <strong>Create assignment link</strong> to send a browser link and track progress in the hosted workspace. For offline work, choose <strong>Download HTML copy</strong> and make one copy per annotator.'}</p>
     <label class="field">${hosted ? 'Assignment' : 'Copy'} name<input name="name" maxlength="120" placeholder="e.g. Pilot batch 1"></label>
     ${hosted ? '<label class="field">Annotator email<input name="email" type="email" required maxlength="254" autocomplete="off"></label>' : '<label class="field">Annotator name or ID<input name="assignee" maxlength="120" placeholder="e.g. Annotator 3"></label>'}
+    <label class="field">Assignment language<select name="language" required>
+      <option value="" selected disabled>Choose a language</option>
+      ${Object.entries(assignmentLanguages).map(([code, label]) => `<option value="${code}">${code} · ${label}</option>`).join('')}
+    </select></label>
     <label class="field">Annotation workflow<select name="workflow" required>${['passes', 'flexible', 'sentence-first', 'span-first'].map((direction) => `<option value="${direction}">${workflowOrderLabel(direction)}</option>`).join('')}</select></label>
     <fieldset class="copy-options"><legend>Passages</legend>${passages}</fieldset>
     <fieldset class="copy-options copy-categories"><legend>Categories to annotate</legend>${categories}</fieldset>
     <p class="hint" id="copy-status" role="status">The ${hosted ? 'assignment' : 'copy'} includes the selected source text and categories.</p>`, hosted ? 'Create link' : 'Download HTML copy', (options) => {
     const selected = new Set(options.getAll('passage'));
     const sections = options.getAll('section');
+    const language = options.get('language');
+    if (!Object.hasOwn(assignmentLanguages, language)) {
+      $('copy-status').textContent = 'Choose an assignment language.';
+      return false;
+    }
     const workflowDirection = options.get('workflow');
     if (!selected.size || !sections.length || !Object.hasOwn(workflowOrders, workflowDirection)) {
       $('copy-status').textContent = 'Choose a workflow, at least one passage, and at least one category.';
@@ -1405,7 +1414,7 @@ function createAnnotatorCopy() {
     }
     const name = options.get('name').trim() || 'Bias annotation';
     const payload = {
-      id: crypto.randomUUID(), name, sections, workflowDirection, schema: schemaDefinition,
+      id: crypto.randomUUID(), name, language, sections, workflowDirection, schema: schemaDefinition,
       passages: state.passages.filter(({id}) => selected.has(id)).map((item) => ({
         id: item.id, title: item.title, source: item.source, text: item.text, segmentation: item.segmentation, sampleUnits: unitsFor(item),
       })),
@@ -1425,14 +1434,14 @@ function createAnnotatorCopy() {
     }
     payload.assignee = options.get('assignee').trim();
     const records = state.offlineAssignments ??= [];
-    records.unshift({id: payload.id, name, assignee: payload.assignee, workflowDirection, iteration: payload.schema.cyclePlan?.iteration, status: 'awaiting',
+    records.unshift({id: payload.id, name, language, assignee: payload.assignee, workflowDirection, iteration: payload.schema.cyclePlan?.iteration, status: 'awaiting',
       passages: payload.passages.map(({id, sampleUnits}) => ({id, count: sampleUnits.length})), received: false});
     save();
     renderSetup();
     const encoded = JSON.stringify(payload).replaceAll('<', '\\u003c');
     const marker = /(<script id="assignment-payload" type="application\/json">)null(?=<)/;
     const html = offlineTemplate.replace(marker, (_, start) => start + encoded);
-    downloadFile(new Blob([html], {type: 'text/html;charset=utf-8'}), `histobias-${filenamePart(name)}-${payload.id.slice(0, 8)}.html`);
+    downloadFile(new Blob([html], {type: 'text/html;charset=utf-8'}), `histobias-${language}-${filenamePart(name)}-${payload.id.slice(0, 8)}.html`);
   });
   setupCycleOptions();
   if (!hosted) addHostedLinkOption();
@@ -1460,7 +1469,7 @@ async function createHostedAssignment(payload) {
     const response = await hostedRequest('/api/assignments', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(payload), signal: AbortSignal.timeout(10000)});
     if (!response.ok) throw new Error('Could not create assignment');
     const {id, status, finished, total, password} = await response.json();
-    hosted.assignments = [{id, email: payload.email, name: payload.name, workflowDirection: payload.workflowDirection, iteration: payload.schema.cyclePlan?.iteration, status, finished, total}, ...(hosted.assignments || [])];
+    hosted.assignments = [{id, email: payload.email, name: payload.name, language: payload.language, workflowDirection: payload.workflowDirection, iteration: payload.schema.cyclePlan?.iteration, status, finished, total}, ...(hosted.assignments || [])];
     if (page === 'setup') {
       $('assignment-list').innerHTML = assignmentRows(hosted.assignments);
       setupAgreement(hosted.assignments);
@@ -1482,7 +1491,7 @@ function addAssignmentEmail(item, url, passwordAccess) {
     ? 'Complete C2 for all samples first. C3 opens once you’ve saved every C2 response.\n\n' : '';
   const message = `Hello,
 
-Please complete “${item.name}” in HistoBias using your personal link below.
+Please complete “${assignmentTitle(item.name, item.language)}” in HistoBias using your personal link below.
 
 ${url}
 
@@ -1495,7 +1504,7 @@ ${state.profile?.name?.trim() || 'The HistoBias team'}`;
   $('modal').querySelector('.modal-body').insertAdjacentHTML('beforeend', `<section class="invite">
     <div class="invite-row"><h3>Email invitation</h3><span class="badge">Draft</span></div>
     <div class="invite-row"><label class="field">To<input readonly id="invite-to" value="${h(item.email)}"></label><button type="button" class="outline small" data-invite-copy="to">Copy address</button></div>
-    <div class="invite-row"><label class="field">Subject<input id="invite-subject" value="HistoBias · ${h(item.name)}"></label><button type="button" class="outline small" data-invite-copy="subject">Copy subject</button></div>
+    <div class="invite-row"><label class="field">Subject<input id="invite-subject" value="HistoBias · ${h(assignmentTitle(item.name, item.language))}"></label><button type="button" class="outline small" data-invite-copy="subject">Copy subject</button></div>
     <label class="field">Message<textarea id="invite-body" rows="10"></textarea></label>
     <div class="object-tabs"><button type="button" class="primary" data-invite-copy="body">Copy message</button>
     <a class="outline" id="invite-compose">Open email app</a></div>
@@ -1642,12 +1651,14 @@ async function importOfflineResponses(file) {
     if (['cycles', 'passes'].includes(previous?.workflowDirection) && (data.workflowDirection !== previous.workflowDirection || previous.iteration !== data.cyclePlan?.iteration)) {
       throw new Error('The returned file does not match the assigned iteration.');
     }
+    if (data.language && (typeof data.language !== 'string' || !Object.hasOwn(assignmentLanguages, data.language))) throw new Error('Unknown assignment language.');
+    if (previous?.language && data.language !== previous.language) throw new Error('The returned file does not match the assigned language.');
     const summary = summarizeOfflineResponse(data, previous?.workflowDirection);
     if (previous?.status === 'finished' && summary.status !== 'finished') throw new Error('A finished response is already saved.');
     // Validate the CSV representation before keeping a returned file.
     responsesCsv(data);
     await offlineResponse(data.copyId, data);
-    const meta = {id: data.copyId, name: previous?.name || data.copyName || 'Returned assignment', assignee: previous?.assignee || data.assignedAnnotator || data.annotatorName || '',
+    const meta = {id: data.copyId, language: data.language, name: previous?.name || data.copyName || 'Returned assignment', assignee: previous?.assignee || data.assignedAnnotator || data.annotatorName || '',
       workflowDirection: previous?.workflowDirection || data.workflowDirection, iteration: previous?.iteration || data.cyclePlan?.iteration, passages, received: true, sampleProgress: true, ...summary};
     if (previous) Object.assign(previous, meta);
     else records.unshift(meta);
@@ -1707,7 +1718,7 @@ function previewResponses(data) {
   }
   const started = rows.filter(row => row.started);
   const labels = columns.map(id => '<th>' + (id ? id + ' · ' + cycleTitles[id] : 'Annotations') + '</th>').join('');
-  dialog('Annotation preview', `<div><strong>${h(data.copyName)}</strong> · ${h(data.annotatorName || data.annotatorEmail || data.assignedAnnotator)}
+  dialog('Annotation preview', `<div><strong>${h(assignmentTitle(data.copyName, data.language))}</strong> · ${h(data.annotatorName || data.annotatorEmail || data.assignedAnnotator)}
     <p class="hint">Read only · ${summary.finished} of ${summary.total} samples complete. Drafts may change.</p></div>
     <div class="object-tabs"><label class="check-field"><input type="checkbox" id="include-unstarted" ${!started.length ? 'checked' : ''}>Show untouched samples</label>
       <button type="button" class="outline small" id="preview-csv">Download CSV</button>
@@ -1753,7 +1764,7 @@ function responsesCsv(data) {
   const headers = [
     'Passage ID', 'Passage title', 'Source', 'Reader', 'Reading status', 'Sentence number', 'Sentence text',
     'Sentence start', 'Sentence end', 'Decision', 'Object number', 'Speech object', 'Anchor text', 'Anchor start',
-    'Anchor end', 'Code', 'Code level', 'Containers', 'Evidence text', 'Evidence offsets', 'Guideline questions', 'Unit type', 'Copy name', 'Copy ID', 'Label target', 'Annotator name', 'Annotator email', 'Category', 'Category section', 'Category decision', 'Notes', 'Assigned annotator', 'Reviewed levels',
+    'Anchor end', 'Code', 'Code level', 'Containers', 'Evidence text', 'Evidence offsets', 'Guideline questions', 'Unit type', 'Copy name', 'Copy ID', 'Assignment language', 'Label target', 'Annotator name', 'Annotator email', 'Category', 'Category section', 'Category decision', 'Notes', 'Assigned annotator', 'Reviewed levels',
   ];
   if (data.cyclePlan) headers.push('Iteration', 'Guideline changes', 'Schema version', 'Cycle', 'Cycle saved', 'Saved at', 'Group spans', 'Group span offsets');
   if (data.workflowDirection === 'passes') headers.push('Show C2 context in C3');
@@ -1773,7 +1784,7 @@ function responsesCsv(data) {
         const labels = object?.codes.length ? object.codes : [null];
         return labels.map((label) => [...base, ...identity, label?.value, label?.level, label?.containers.join(' | '),
           label?.evidence.map(({start, end}) => item.text.slice(start, end)).join('\n'),
-          label?.evidence.map(({start, end}) => `${start}:${end}`).join(' | '), issues, sentence.unitType || unitName(item), data.copyName, data.copyId, object?.scope, data.annotatorName, data.annotatorEmail, label?.category, label?.section, label?.decision, sentence.notes, data.assignedAnnotator, sentence.reviewedLevels?.join(' | '),
+          label?.evidence.map(({start, end}) => `${start}:${end}`).join(' | '), issues, sentence.unitType || unitName(item), data.copyName, data.copyId, data.language || '', object?.scope, data.annotatorName, data.annotatorEmail, label?.category, label?.section, label?.decision, sentence.notes, data.assignedAnnotator, sentence.reviewedLevels?.join(' | '),
           ...(data.cyclePlan ? [data.cyclePlan.iteration, data.cyclePlan.changes, data.schemaVersion, sentence.cycle,
             sentence.saved, sentence.savedAt, (sentence.groupSpans || []).map(({start, end}) => item.text.slice(start, end)).join(' | '),
             (sentence.groupSpans || []).map(({start, end}) => start + ':' + end).join(' | ')] : []),
@@ -1809,7 +1820,8 @@ function downloadResponses() {
 function downloadResponseFile(data, format, scope) {
   const csv = format === 'csv';
   const blob = new Blob([csv ? responsesCsv(data) : JSON.stringify(data, null, 2)], {type: csv ? 'text/csv;charset=utf-8' : 'application/json'});
-  const prefix = data.copyId ? `${filenamePart(data.copyName)}-${data.copyId.slice(0, 8)}-` : '';
+  const languagePrefix = Object.hasOwn(assignmentLanguages, data.language) ? data.language + '-' : '';
+  const prefix = data.copyId ? `${languagePrefix}${filenamePart(data.copyName)}-${data.copyId.slice(0, 8)}-` : '';
   downloadFile(blob, `histobias-${prefix}${data.progress && data.progress.status !== 'finished' ? 'partial-' : ''}${scope === 'passage' ? 'passage' : 'responses'}.${format}`);
 }
 

@@ -61,7 +61,7 @@ begin
       where id = actor and revision = (args->>'revision')::integer returning revision into rev;
     return jsonb_build_object('revision',rev);
   elsif op = 'list' then
-    select jsonb_agg(jsonb_build_object('id',id,'name',snapshot->'name','email',snapshot->'email',
+    select jsonb_agg(jsonb_build_object('id',id,'name',snapshot->'name','language',snapshot->'language','email',snapshot->'email',
       'workflowDirection',snapshot->'workflowDirection','iteration',snapshot#>'{schema,cyclePlan,iteration}',
       'lastSaved',last_saved,
       'passCounts',case when snapshot->>'workflowDirection' in ('cycles','passes') then jsonb_build_object(
@@ -79,6 +79,9 @@ begin
     return jsonb_build_object('format','histobias-rrze-1','assignments',coalesce(result,'[]'),
       'guidelines',(select sections from histobias.codebook),'workspace',(select workspace from histobias.organizers where id=actor));
   elsif op = 'create' then
+    if payload ? 'language' and coalesce(payload->>'language','') not in ('de','en','it','pl','tr') then
+      raise invalid_parameter_value;
+    end if;
     aid := gen_random_uuid();
     secret := replace(gen_random_uuid()::text || gen_random_uuid()::text,'-','');
     select sum(jsonb_array_length(p->'sampleUnits')) into n from jsonb_array_elements(payload->'passages') p;

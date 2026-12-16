@@ -1,3 +1,8 @@
+const assignmentLanguages = Object.freeze({de: 'German', en: 'English', it: 'Italian', pl: 'Polish', tr: 'Turkish'});
+function assignmentTitle(name, language) {
+  return Object.hasOwn(assignmentLanguages, language) ? name + ' · ' + language.toUpperCase() : name;
+}
+
 const workflowLevels = ['Sentence', 'Span'];
 const workflowOrders = {
   passes: ['C2', 'C3'],
@@ -60,4 +65,4 @@ function assignmentProgress(passages, draftFor, direction) {
   return {status, finished, total};
 }
 
-if (typeof module !== 'undefined') module.exports = {validCyclePlan, workflowOrders, normalizeWorkflowDirection, assignmentProgress};
+if (typeof module !== 'undefined') module.exports = {assignmentLanguages, assignmentTitle, validCyclePlan, workflowOrders, normalizeWorkflowDirection, assignmentProgress};

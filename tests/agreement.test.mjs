@@ -88,3 +88,10 @@ test('constant ratings, absent spans and a four-way split',()=>{
   assert.equal(split.alpha,0);
   assert.ok(Math.abs(split.fleiss+1/3)<1e-10);
 });
+
+test('agreement keeps language runs separate and supports legacy assignments', () => {
+  const de = {...batch([['a']]), language:'de'};
+  const en = {...de, language:'en'};
+  assert.throws(() => compare(de, en), /same language/);
+  assert.equal(compare(de, batch([['a']]))[0].shared, 1);
+});
