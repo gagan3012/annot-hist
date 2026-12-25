@@ -1,7 +1,5 @@
 # HistoBias · Annotator guide
 
-[Admin guide](admins.md)
-
 Open the **personal assignment link** in your invitation. Enter the password your organizer sent separately. If you see **Organizer sign in**, reopen the full personal link, including the part after `#`. Keep your link and password private.
 
 This guide follows **C2 then C3**. Finish groups and spans for every passage first. Then return to the same samples to assess speech acts. The German examples illustrate the controls. Use the codebook for your iteration to make your own decisions.

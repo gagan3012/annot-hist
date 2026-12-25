@@ -4,7 +4,7 @@ const assignment = JSON.parse($('assignment-payload').textContent);
 const hosted = JSON.parse($('hosted-payload').textContent);
 const cloud = window.histoCloud;
 const hostedRequest = cloud?.request || window.fetch.bind(window);
-const offlineTemplate = assignment || hosted ? null : `<!doctype html>\n${document.documentElement.outerHTML}`;
+const offlineTemplate = assignment || hosted ? null : `<!doctype html>\n${document.documentElement.outerHTML.replace(/<script type="application\/json" id="pilot-(?:pool|review|en|it|pl|tr|index|large-[a-z]{2})">[^<]*<\/script>/g,'')}`;
 const key = assignment ? `histobias-assignment-${assignment.id}` : 'histobias-pilot-v1';
 const tutorialKey = `${key}-tutorial-seen`;
 let state = { passages: assignment?.passages || [...examples], readings: {} };
@@ -240,7 +240,7 @@ const ordered = (items, model = schemaModel) => [...items].sort((a, b) => (model
 const hasTargetContent = (target, index) => index > 0 || target.codes.length || target.anchor || target.name.trim();
 const labeledTargets = (entry) => entry.objects.filter((item, index) => item.kind !== 'paragraph' && hasTargetContent(item, index));
 const canSkipSample = (entry) => !['null', 'none', 'skipped'].includes(entry.kind) && !labeledTargets(entry).length;
-const hasAnnotations = (entry) => Boolean(entry.kind || entry.notes?.trim() || entry.issues.length || labeledTargets(entry).length);
+const hasAnnotations = (entry) => Boolean(entry.kind || entry.notes?.trim() || Object.values(entry.inference || {}).some(Boolean) || entry.issues.length || labeledTargets(entry).length);
 function complete(entry) {
   if (entry?.kind === 'null' || entry?.kind === 'none') return true;
   if (entry?.kind !== 'coded') return false;
@@ -338,6 +338,8 @@ function render() {
   }
   $('practice-guide').hidden = !practice;
   $('export').hidden = Boolean(practice || cyclePreview) || page === 'setup' || page === 'schema';
+  $('evaluate').hidden = !assignment?.schema?.evaluation || $('export').hidden;
+  $('evaluate').textContent = state.profile?.evaluation ? 'Evaluation ✓' : 'Evaluate';
   $('schema-editor').hidden = page !== 'schema';
   $('schema-badge').textContent = schemaDefinition.name;
   if (page === 'setup') renderSetup();
@@ -347,9 +349,10 @@ function render() {
 }
 
 function renderSetup() {
-  const rows = state.passages.map((item) => `<li><div><strong>${h(item.title)}</strong><small>${h(item.source)}</small></div><span class="sample-count">${unitsFor(item).length} samples</span><div class="source-previews"><button class="outline small" data-preview-passage="${h(item.id)}">Preview</button><button class="outline small" data-preview-cycles="${h(item.id)}">Preview cycles</button></div></li>`).join('');
+  const rows = state.passages.map((item) => `<li><div><strong>${h(item.title)}</strong><small>${h(item.source)}</small></div><span class="sample-count">${unitsFor(item).length} samples</span><div class="source-previews"><button class="outline small" data-preview-passage="${h(item.id)}">Preview</button><button class="outline small" data-preview-cycles="${h(item.id)}">Preview cycles</button>${item.samplingAudit?`<button type="button" class="outline small" data-audit="${h(item.id)}" title="Download sampling audit (JSON)" aria-label="Download audit for ${h(item.title)}">Audit</button>`:''}</div></li>`).join('');
   const links = hosted ? hosted.assignments || [] : state.offlineAssignments || [];
-  $('setup').innerHTML = `<section class="panel"><div class="panel-head"><h2>Source data <span class="badge">${state.passages.length} ${state.passages.length === 1 ? 'passage' : 'passages'}</span></h2><button class="primary" id="add-passage">+ Add data</button></div><ul class="setup-list sources">${rows}</ul></section>
+  $('setup').innerHTML = `<section class="panel"><div class="panel-head"><h2>Source data <span class="badge">${state.passages.length} ${state.passages.length === 1 ? 'passage' : 'passages'}</span></h2><div class="object-tabs"><button class="outline" id="sampling">Selection and sampling</button><button class="primary" id="add-passage">+ Add data</button></div></div>
+    <ul class="setup-list sources">${rows}</ul></section>
     <section class="panel"><div class="panel-head"><h2>Assignments</h2>${hosted ? `<div class="object-tabs"><small class="hint" id="progress-checked">Last checked ${lastProgressCheck.toLocaleTimeString()}</small><button class="outline small" id="refresh-assignments" ${refreshingAssignments ? 'disabled' : ''}>Refresh progress</button></div>` : ''}</div><div class="setup-actions"><p>${hosted ? 'Create a private link for each annotator. Select Refresh progress to see the latest saved responses. Preview or download the latest work at any stage.' : 'Send an individual HTML copy to each annotator. Import their returned JSON to see progress and download responses.'}</p><div class="object-tabs"><button class="primary" id="share-copy">${hosted ? 'Create assignment link' : 'Create annotator copy'}</button><button class="outline" id="edit-schema">Edit schema</button>${hosted ? '' : '<button class="outline" id="import-offline-responses">Import returned JSON</button><input type="file" id="offline-responses-file" accept=".json,application/json" hidden>'}</div><p class="hint" id="assignment-status" role="status" hidden></p>
     <div id="assignment-list">${assignmentRows(links)}</div></div></section><section id="agreement" class="panel"></section>`;
   setupAgreement(links);
@@ -623,6 +626,7 @@ function renderAnnotation(current, draft) {
     ${renderWorkflow()}
     ${renderTargets(current, !draft.committed)}
     ${draft.committed ? '' : `<div class="label-picker">${stage ? `<label class="field"><span class="sr-only">Search ${stage.toLowerCase()} labels</span><input id="label-search" type="search" value="${h(labelQuery)}" placeholder="Search ${stage.toLowerCase()} labels" autocomplete="off" aria-controls="label-results"></label>` : ''}<div class="category-groups">${categoryGroups(cycleSections())}</div><div id="label-results"></div></div>`}
+    ${inferenceInputs(current, !stage || draft.committed)}
     <details class="annotation-tools" ${annotationToolsOpen ? 'open' : ''}><summary>Speech objects and notes</summary><div class="annotation-tools-body">
     <label class="field">Notes<textarea id="annotation-notes" rows="3" maxlength="3000" placeholder="Quote the evidence or note an ambiguity in context." ${!stage || draft.committed ? 'readonly' : ''}>${h(current.notes)}</textarea></label>
     ${selection || locked ? '' : ['null', 'none'].includes(current.kind) ? `<div class="decision"><span>${current.kind === 'null' ? 'No relevant group' : 'No applicable label'}</span><button data-kind="" ${disabled}>Clear decision</button></div>` : objectDetails}
@@ -673,7 +677,7 @@ function renderLabelResults() {
   const spanReview = item.kind === 'span-review';
   const allowed = codes.filter(({section, isNone}) => sections.has(section) && (!spanReview || isNone));
   const results = words.length ? allowed.filter(({code, name, family, description}) => {
-    const text = `${code} ${name} ${family} ${description}`.toLowerCase();
+    const text = `${code} ${wp3DisplayCodes.get(code)||''} ${name} ${family} ${description}`.toLowerCase();
     return words.every((word) => text.includes(word));
   }).sort((a, b) => {
     const rank = ({code}) => code.toLowerCase() === query ? 0 : code.toLowerCase().startsWith(query) ? 1 : 2;
@@ -685,7 +689,16 @@ function renderLabelResults() {
   let empty = words.length ? 'No matching labels for this target.' : 'Choose a category to see its labels.';
   if (!stage) empty = finished ? 'This sample is complete. Choose a category to review its labels.' : 'Choose a category or highlight text to get started.';
   const tip = spanReview ? '<p class="hint span-review-tip">Choose None for a category across this sample, or highlight text to label an individual span.</p>' : '';
-  $('label-results').innerHTML = tip + (results.length ? `<div class="results-heading"><h3>${h(title)}</h3>${words.length ? '' : `<span class="badge">${h(results[0].level)}</span>`}</div><div class="label-options">${results.map(({code, name, family, description, section, isNone}) => `<button class="label-option ${applied.has(code) ? 'applied' : ''}" data-code="${h(code)}" ${isNone ? `aria-label="None for ${h(family)}"` : ''} style="${colorStyle(section)}"><strong>${applied.has(code) ? '✓ ' : ''}${h(name)} ${isNone ? `<span>${h(family)}</span>` : `<code>${h(code)}</code>`}</strong><span>${h(spanReview ? `No ${family.toLowerCase()} span applies in this sample.` : description)}</span></button>`).join('')}</div>` : `<p class="category-empty">${empty}</p>`);
+  const cards = results.map(({code, name, family, description, section, isNone}) => {
+    const chosen = applied.has(code);
+    const short = wp3DisplayCodes.get(code);
+    const badge = isNone ? `<span>${h(family)}</span>` : `<code title="${h(code)}">${h(short || code)}</code>`;
+    const help = spanReview ? `No ${family.toLowerCase()} span applies in this sample.` :
+      isNone && allowed.some(label=>label.section===section && label.code==='wp3.reference.absent')
+        ? 'No label fits. Use Absent group when the context shows no group is invoked.' : description;
+    return `<button class="label-option ${chosen ? 'applied' : ''}" data-code="${h(code)}" ${isNone ? `aria-label="None for ${h(family)}"` : ''} style="${colorStyle(section)}"><strong>${chosen ? '✓ ' : ''}${h(name)} ${badge}</strong><span>${h(help)}</span></button>`;
+  });
+  $('label-results').innerHTML = tip + (results.length ? `<div class="results-heading"><h3>${h(title)}</h3>${words.length ? '' : `<span class="badge">${h(results[0].level)}</span>`}</div><div class="label-options">${cards.join('')}</div>` : `<p class="category-empty">${empty}</p>`);
 }
 
 function dialog(title, body, submitLabel, onSubmit) {
@@ -1072,7 +1085,7 @@ function renderCodebook() {
   empty.hidden = true;
   $('codebook').innerHTML = `<div class="panel guide"><div class="panel-head"><div><div class="eyebrow">Annotation guidelines</div><h2>Core rules</h2></div><button class="outline small" data-wp3-guide>WP3 worked example</button><span class="badge">${codes.length - schema.length} schema labels</span></div><div class="guide-rules"><p><strong>Read for context.</strong> Distinguish the speaker’s own position from quoted or challenged views. Assess sentiment, access to resources and bias separately where the schema supports them.</p><p>Apply null where gender or immigration status is irrelevant. Gendered titles and pronouns alone receive null unless they invoke exclusionary practices or discourse.</p><p>Use the category’s None response when you reviewed it and its labels do not apply.</p><p>Split unrelated groups into separate speech objects. Apply all relevant codes to dense wording and stack labels in chapter order. Detailed codes can be collapsed into their containers.</p><p>Apply codes liberally in ambiguous cases, with extra care. Use <code>im Dogwh</code> only when certain. Record recurring motifs and proposed topoi in the guideline notes.</p></div><div class="guide-rules">${schema.map(([section, title, level, entries]) => `<details><summary>${section} ${title} <span class="badge">${level}</span></summary><dl>${entries.map(([code, description]) => `<dt>${h(code)}</dt><dd>${h(description)}</dd>`).join('')}</dl></details>`).join('')}</div></div>`;
   const rules = $('codebook').querySelector('.guide-rules:last-child');
-  if (schemaDefinition.version === '1.5') {
+  if (['1.5','1.5+implicit-v1'].includes(schemaDefinition.version)) {
     rules.insertAdjacentHTML('afterbegin', guidelineSections.map(([title, body]) =>
       `<details><summary>${h(title)} <span class="badge">Guidelines v1.5</span></summary><div class="guideline-text">${h(body)}</div></details>`).join(''));
   }
@@ -1333,6 +1346,7 @@ function exportData(scope, returned = null) {
         decision: entry.kind || null,
         issues: entry.issues,
         notes: entry.notes || '',
+        ...(entry.inference ? {inference:entry.inference} : {}),
         objects: entry.objects.flatMap((object, index) => (entry.kind === 'coded' || object.kind === 'span-review') && hasTargetContent(object, index) ? [{
           scope: targetScope(object, index), name: object.name, anchor: object.anchor,
           codes: ordered(object.codes, model).map((label) => {
@@ -1369,11 +1383,18 @@ function exportData(scope, returned = null) {
         index: Number(index), ...entry.objects[0].anchor, unitType: 'paragraph', ...(direction === 'passes' ? {cycle: 'C3'} : {}), ...exportEntry(entry),
       })),
     }]));
-    const {sampleUnits, ...source} = item;
+    const {sampleUnits, samplingAudit, ...source} = item;
     return {...source, units: sourceUnits, annotations};
   });
   const metadata = copy ? {copyId: copy.id, copyName: copy.name, language: copy.language || '', categories: copy.sections, assignedAnnotator: copy.assignee || '',
     progress: assignmentProgress(collection, (id) => readings[id]?.[reader], savedDirection)} : {};
+  const study = copy?.schema?.evaluation;
+  if (study && scope === 'collection') {
+    metadata.evaluationCondition = study.condition;
+    const submission = (returned || state).profile?.evaluation;
+    const scores = scoreSurvey(submission?.ratings, direction, cyclePlan);
+    if (scores) metadata.evaluation = {...scores, condition: study.condition, submittedAt: submission.submittedAt};
+  }
   if (returned) {
     metadata.annotatorEmail = returned.assignment.email;
     metadata.annotatorName = returned.profile?.name || '';
@@ -1397,6 +1418,11 @@ function createAnnotatorCopy() {
       ${Object.entries(assignmentLanguages).map(([code, label]) => `<option value="${code}">${code} · ${label}</option>`).join('')}
     </select></label>
     <label class="field">Annotation workflow<select name="workflow" required>${['passes', 'flexible', 'sentence-first', 'span-first'].map((direction) => `<option value="${direction}">${workflowOrderLabel(direction)}</option>`).join('')}</select></label>
+    <fieldset class="copy-options"><legend>Evaluation mode</legend>
+      <label class="check-field"><input type="checkbox" name="evaluate">Offer an optional post-task survey in English</label>
+      <p class="hint">SUS, Raw NASA-TLX and HistoBias satisfaction. Ratings are linked to the assignment.</p>
+      <label class="field">Study condition (optional)<input name="condition" maxlength="80" placeholder="e.g. Block B"></label>
+    </fieldset>
     <fieldset class="copy-options"><legend>Passages</legend>${passages}</fieldset>
     <fieldset class="copy-options copy-categories"><legend>Categories to annotate</legend>${categories}</fieldset>
     <p class="hint" id="copy-status" role="status">The ${hosted ? 'assignment' : 'copy'} includes the selected source text and categories.</p>`, hosted ? 'Create link' : 'Download HTML copy', (options) => {
@@ -1428,6 +1454,7 @@ function createAnnotatorCopy() {
       }
       payload.schema = {...schemaDefinition, cyclePlan: plan};
     }
+    if (options.has('evaluate')) payload.schema = {...payload.schema, evaluation: {condition: options.get('condition').trim()}};
     if (hosted) {
       void createHostedAssignment({...payload, email: options.get('email').trim()});
       return false;
@@ -1443,6 +1470,7 @@ function createAnnotatorCopy() {
     const html = offlineTemplate.replace(marker, (_, start) => start + encoded);
     downloadFile(new Blob([html], {type: 'text/html;charset=utf-8'}), `histobias-${language}-${filenamePart(name)}-${payload.id.slice(0, 8)}.html`);
   });
+  if (passage()?.samplingAudit) $('modal').querySelector('[name=language]').value=passage().samplingAudit.config;
   setupCycleOptions();
   if (!hosted) addHostedLinkOption();
 }
@@ -1551,7 +1579,7 @@ function showAssignmentLink(id, password) {
 
 function editProfile() {
   dialog('Your profile', `<label class="field">Signed-in email<input value="${h(hosted.email)}" readonly></label><label class="field">Name <span class="hint">Optional</span><input name="name" value="${h(state.profile?.name)}" maxlength="100" autocomplete="name"></label><p class="hint">Your name and signed-in email are included with hosted response downloads.</p>${cloud ? (!assignment ? '<button type="button" class="outline" id="rrze-backup">Download RRZE migration backup</button>' : '') + '<button type="button" class="outline" id="cloud-signout">Sign out</button><span id="cloud-status" role="status"></span>' : '<a href="/cdn-cgi/access/logout">Sign out</a>'}`, 'Save profile', (data) => {
-    state.profile = {name: data.get('name').trim()};
+    state.profile = {...state.profile, name: data.get('name').trim()};
     save();
   });
   if (cloud) cloudProfile();
@@ -1655,6 +1683,14 @@ async function importOfflineResponses(file) {
     if (previous?.language && data.language !== previous.language) throw new Error('The returned file does not match the assigned language.');
     const summary = summarizeOfflineResponse(data, previous?.workflowDirection);
     if (previous?.status === 'finished' && summary.status !== 'finished') throw new Error('A finished response is already saved.');
+    if (data.evaluation) {
+      const {version, ratings, submittedAt, condition} = data.evaluation;
+      const scores = scoreSurvey(ratings, data.workflowDirection, data.cyclePlan);
+      if (version !== 1 || !scores || typeof condition !== 'string' || typeof submittedAt !== 'string' || !Number.isFinite(Date.parse(submittedAt))) {
+        throw new Error('Invalid evaluation. Ask the annotator to export the full JSON again.');
+      }
+      data.evaluation = {...scores, condition, submittedAt};
+    }
     // Validate the CSV representation before keeping a returned file.
     responsesCsv(data);
     await offlineResponse(data.copyId, data);
@@ -1688,6 +1724,7 @@ function responseDetails(item, entry) {
     }
   }
   if (entry.notes) parts.push('<strong>Notes</strong> ' + h(entry.notes));
+  for (const [key,title] of Object.entries(inferenceFields)) if (entry.inference?.[key]) parts.push('<strong>'+title+'</strong> '+h(entry.inference[key]));
   for (const issue of entry.issues || []) parts.push('<strong>' + h(issue.rule) + '</strong> ' + h(issue.note));
   return parts.map(part => '<p>' + part + '</p>').join('');
 }
@@ -1720,11 +1757,14 @@ function previewResponses(data) {
   const labels = columns.map(id => '<th>' + (id ? id + ' · ' + cycleTitles[id] : 'Annotations') + '</th>').join('');
   dialog('Annotation preview', `<div><strong>${h(assignmentTitle(data.copyName, data.language))}</strong> · ${h(data.annotatorName || data.annotatorEmail || data.assignedAnnotator)}
     <p class="hint">Read only · ${summary.finished} of ${summary.total} samples complete. Drafts may change.</p></div>
+    ${data.evaluation ? `<div>Evaluation · ${h(data.evaluation.condition)} · SUS ${h(data.evaluation.sus)} / 100 · Raw NASA-TLX ${Number(data.evaluation.rawTlx).toFixed(1)} / 100 · Overall satisfaction ${h(data.evaluation.ratings?.q11)}
+      <button type="button" class="outline small" id="survey-csv">Evaluation CSV</button></div>` : ''}
     <div class="object-tabs"><label class="check-field"><input type="checkbox" id="include-unstarted" ${!started.length ? 'checked' : ''}>Show untouched samples</label>
       <button type="button" class="outline small" id="preview-csv">Download CSV</button>
       <button type="button" class="outline small" id="preview-json">Download JSON</button></div>
     <div class="preview-table"><table><thead><tr><th>Source text</th>${labels}</tr></thead><tbody id="response-rows"></tbody></table></div>`, 'Close', () => {});
   const toggle = $('include-unstarted');
+  if (data.evaluation) $('survey-csv').onclick = () => downloadEvaluation(data);
   toggle.disabled = !started.length;
   toggle.onchange = () => {
     $('response-rows').innerHTML = (toggle.checked ? rows : started).map(row => row.html).join('');
@@ -1771,6 +1811,8 @@ function responsesCsv(data) {
   if (data.workflowDirection === 'cycles') headers.push('Relevance criteria');
   const fields = Object.keys(wp3Fields).filter(key => data.passages.some(item => item.units?.some(unit => unit.metadata?.[key])));
   headers.push(...fields.map(key => wp3Fields[key]));
+  const includeInference = data.passages.some(item=>Object.values(item.annotations).some(draft=>draft.sentences.some(s=>s.inference)));
+  if (includeInference) headers.push(...Object.values(inferenceFields));
   if (data.progress) headers.push('Assignment status', 'Response status');
   const rows = data.passages.flatMap((item) => Object.entries(item.annotations).flatMap(([who, draft]) =>
     [...(draft.paragraphs || []), ...draft.sentences].flatMap((sentence) => {
@@ -1791,6 +1833,7 @@ function responsesCsv(data) {
           ...(data.workflowDirection === 'passes' ? [data.cyclePlan?.showC2Context !== false] : []),
           ...(data.workflowDirection === 'cycles' ? [data.cyclePlan?.criteria || ''] : []),
           ...fields.map(key => sentence.unitType === 'paragraph' ? '' : item.units[sentence.index]?.metadata?.[key]),
+          ...(includeInference ? Object.keys(inferenceFields).map(key=>sentence.inference?.[key]) : []),
           ...(data.progress ? [data.progress.status, sentence.unitType === 'paragraph' ? 'Shared paragraph' :
             (sentence.saved ?? sampleFinished(draft, sentence.index, sentence.paragraph, data.workflowDirection)) ? 'Saved' : 'Draft'] : [])]);
       });
@@ -1799,9 +1842,16 @@ function responsesCsv(data) {
   return encodeCsv(headers, rows);
 }
 
+function downloadEvaluation(data) {
+  downloadFile(new Blob([evaluationCsv(data)], {type:'text/csv;charset=utf-8'}), `evaluation-${filenamePart(data.copyId)}.csv`);
+}
+
 function downloadResponses() {
   if (practice) return;
-  dialog('Download responses', `<fieldset class="download-formats"><legend>File format</legend>
+  dialog('Download responses', `${assignment?.schema?.evaluation ? state.profile?.evaluation
+    ? '<p>Full collection JSON includes your evaluation. Annotation CSV excludes it.</p><button type="button" class="outline" id="survey-csv">Evaluation CSV</button>'
+    : '<p>After annotation, use Evaluate to share optional feedback before returning your JSON.</p>' : ''}
+    <fieldset class="download-formats"><legend>File format</legend>
     <label><input type="radio" name="format" value="csv" checked><span><strong>CSV</strong><small>For Excel or Google Sheets</small></span></label>
     <label><input type="radio" name="format" value="json"><span><strong>JSON</strong><small>Full records and source offsets</small></span></label></fieldset>
     <label class="field">Passages<select name="scope"><option value="collection">Entire collection</option><option value="passage">Current passage</option></select></label>
@@ -1815,6 +1865,7 @@ function downloadResponses() {
     }
     downloadResponseFile(data, format, scope);
   });
+  if ($('survey-csv')) $('survey-csv').onclick = () => downloadEvaluation(exportData('collection'));
 }
 
 function downloadResponseFile(data, format, scope) {
@@ -1857,6 +1908,7 @@ if (hosted) {
   });
 }
 $('export').onclick = downloadResponses;
+$('evaluate').onclick = () => openEvaluation();
 $('attach').onclick = attachEvidence;
 $('reading').addEventListener('pointerup', captureSelection);
 $('reading').addEventListener('keyup', captureSelection);
@@ -1928,6 +1980,8 @@ document.addEventListener('click', (event) => {
   }
   const data = button.dataset;
   if ('wp3Guide' in data) return showWp3Guide();
+  if (!assignment && button.id==='sampling') return samplingWorkspace();
+  if (!assignment && data.audit) return downloadFile(new Blob([JSON.stringify(state.passages.find(p=>p.id===data.audit).samplingAudit,null,2)],{type:'application/json'}),'sampling-audit.json');
   if (!assignment && button.id === 'edit-schema') {
     schemaEdit = structuredClone(schemaDefinition);
     importedSchemaVersion = null;
@@ -2055,6 +2109,14 @@ $('annotation').addEventListener('input', (event) => {
     labelQuery = event.target.value;
     return renderLabelResults();
   }
+  if (event.target.dataset.inference) {
+    if (!currentLevel() || reading().committed) return;
+    const current = unit(true);
+    (current.inference ??= {})[event.target.dataset.inference] = event.target.value;
+    $('clear-annotations').disabled = !hasAnnotations(current);
+    markCurrentUnreviewed();
+    return save();
+  }
   if (event.target.id === 'annotation-notes') {
     const level = currentLevel();
     if (!level || reading().committed) return;
@@ -2147,4 +2209,13 @@ if (assignment && totalReady() === 0) {
   let tutorialSeen = false;
   try { tutorialSeen = localStorage.getItem(tutorialKey) === '1'; } catch { /* Show the tutorial when storage is unavailable. */ }
   if (!tutorialSeen) showTutorial();
+}
+
+if(!assignment){
+  function syncSamplingPage(){
+    if(isSetupData()){if(!$('modal').open){page='setup';render();samplingWorkspace();}}
+    else if($('modal').open && $('sampler')) $('modal').close();
+  }
+  window.addEventListener('popstate',syncSamplingPage);
+  syncSamplingPage();
 }

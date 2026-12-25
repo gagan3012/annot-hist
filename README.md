@@ -2,6 +2,12 @@
 
 ## Guides
 
+- [Corpus-wide sampling](docs/full-ppc.md) — scan all five PPC configurations, rebuild the first-stage draw and compare retrieval methods.
+
+- [PPC sampling and selection](docs/sampling.md) — configure five parliamentary corpora, draw controls, rank candidates and audit selections.
+
+- [Evaluation mode and ACL demo study](docs/evaluation.md) — collect SUS, Raw NASA-TLX and satisfaction ratings per assignment.
+
 - [Admin guide](docs/admins.md) — import texts, edit the schema, assign passes, review responses and compare annotators.
 - [Annotator guide](docs/annotators.md) — mark groups and spans, review speech acts and save work.
 - [Deployment and migration](docs/deployment.md) — configure hosting, access and data transfers.

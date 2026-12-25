@@ -3,7 +3,8 @@
 const wp3Fields = {
   modern_text: 'Modern wording', language: 'Language', domain: 'Domain',
   date: 'Date', period: 'Period', speaker: 'Speaker', historical_context: 'Historical context',
-  source_id: 'Source ID'
+  source_id: 'Source ID', party: 'Party', ppc_source: 'PPC source', ppc_row_index: 'PPC row', candidate_id: 'Sample ID', country:'Country', house:'Chamber',
+  doc_type:'Document type', granularity:'Source unit', shard:'Parquet file', file_row:'Row within file'
 };
 
 function sourceMetadata(columns, row, textColumn) {
@@ -31,7 +32,54 @@ function modernWording(item, {metadata, start, end}) {
     <p dir="auto">${same ? 'Identical to the original.' : h(metadata.modern_text)}</p></section>`;
 }
 
+const inferencePilot = [
+  ['Group reference','Sentence','reference',[
+    ['explicit','Explicit group','The words name a social group.'],
+    ['implicit','Implicit group','The target is recoverable from context without a literal group mention. Name the inferred group without inventing a span.'],
+    ['unspecified','Underspecified group','A group is suggested but its identity cannot be established.'],
+    ['absent','Absent group','No group is invoked in context.']
+  ]],
+  ['Expression of bias','Sentence','expression',[
+    ['explicit','Explicit bias','The attributed biased proposition is stated directly.'],
+    ['implicit','Implicit bias','Context supports a biased inference beyond what is said.'],
+    ['mixed','Mixed expression','Both direct and inferred biased propositions occur.'],
+    ['absent','No supported bias','No biased proposition is supported. Mention alone is insufficient.'],
+    ['uncertain','Uncertain bias','Competing interpretations remain plausible.']
+  ]],
+  ['Inference mechanism','Sentence','inference',[
+    ['insinuation','Insinuation','The speaker indirectly suggests a potentially discrediting claim. Record an alternative reading.'],
+    ['presupposition','Presupposition','An assumption is presented as already accepted.'],
+    ['implicature','Implicature','The proposition follows from pragmatic context, without being asserted.'],
+    ['euphemism','Euphemism','Indirect wording softens or disguises a claim.'],
+    ['metaphor','Metaphorical framing','A comparison invites an inference about a group.'],
+    ['other','Other inference','Explain the mechanism in the notes.']
+  ]],
+  ['Context needed','Sentence','context',[
+    ['sentence','Sentence alone','The target text is sufficient.'],
+    ['discourse','Surrounding discourse','Nearby turns or sentences are necessary.'],
+    ['history','Historical knowledge','The interpretation relies on events or usage in the period.'],
+    ['local','Country-specific knowledge','Local institutions or political references are necessary.']
+  ]],
+  ['Interpretation confidence','Sentence','confidence',Array.from({length:5},(_,i)=>[String(i+1),['Very low','Low','Moderate','High','Very high'][i],'Confidence in the reading, independent of bias severity.'])]
+];
+
+const inferenceFields = {group:'Inferred group', proposition:'Implied proposition', alternative:'Alternative reading'};
+function inferenceInputs(entry,readonly) {
+  const sections = cycleSections();
+  const keys = [];
+  for (const {code,section} of codes) {
+    if (!sections.has(section)) continue;
+    if (code === 'wp3.reference.implicit') keys.push('group');
+    if (code === 'wp3.inference.insinuation') keys.push('proposition','alternative');
+  }
+  if (!keys.length) return '';
+  return `<details class="interpretation" ${entry.inference ? 'open' : ''}><summary>Implicit references &amp; interpretations</summary>
+    <p class="hint">Use sentence labels for unnamed targets. Only highlight literal evidence. Distinguish quoted views from endorsement.</p>
+    ${keys.map(key=>`<label class="field">${inferenceFields[key]}<textarea rows="2" maxlength="800" data-inference="${key}" ${readonly?'readonly':''}>${h(entry.inference?.[key])}</textarea></label>`).join('')}</details>`;
+}
+
 const wp3Pilot = [
+  ...inferencePilot,
   ['Bias expression', 'Sentence', 'bias', [
     ['stereotype', 'Stereotype', 'A trait is generalized to a group.'],
     ['exclusion', 'Exclusion', 'The statement restricts participation or access on the basis of group membership.'],
@@ -70,6 +118,15 @@ const wp3Pilot = [
   ]]
 ];
 
+// Keep stable schema IDs for data exchange. Only the label picker uses short codes.
+const wp3DisplayCodes = new Map(wp3Pilot.flatMap(([, , family, labels]) => {
+  const prefix = {expression:'expr', confidence:'conf', context:'ctx', solidarity:'sol'}[family] || family.slice(0,3);
+  return labels.map(([key]) => {
+    const short = {explicit:'Exp', implicit:'Impl', unspecified:'Unsp', absent:'Abs'}[key]
+      || key[0].toUpperCase()+key.slice(1,4);
+    return ['wp3.'+family+'.'+key, prefix+' '+short];
+  });
+}));
 function pilotCategory([name, level, prefix, labels], id) {
   return {id, name, level, labels: labels.map(([suffix, title, description]) =>
     ({code: 'wp3.' + prefix + '.' + suffix, name: title, description, parent: ''}))};
@@ -106,7 +163,7 @@ function reviewWp3Pilot() {
       for (const label of state.retiredLabels || []) used.add(label.section);
       for (const index of options.getAll('pilot')) {
         const prefix = candidates[index][2];
-        const chapter = prefix === 'voice' ? '3' : '2';
+        const chapter = prefix === 'reference' ? '1' : prefix === 'voice' ? '3' : '2';
         let number = 1;
         while (used.has(chapter + '.' + number)) number++;
         const id = chapter + '.' + number;

@@ -4,11 +4,31 @@ create schema if not exists histobias;
 revoke all on schema histobias from public, anon, authenticated;
 create table if not exists histobias.allowed_emails (email text primary key);
 alter table histobias.allowed_emails enable row level security;
+-- Private int8 MiniLM indexes, bundled with aligned sentence metadata.
+create table if not exists histobias.ppc_indexes (
+  language text primary key check(language in ('de','en','it','pl','tr')),
+  digest text not null,
+  payload bytea not null,
+  check(digest = encode(sha256(payload),'hex'))
+);
+alter table histobias.ppc_indexes enable row level security;
+create table if not exists histobias.ppc_pools (like histobias.ppc_indexes including all);
+alter table histobias.ppc_pools enable row level security;
+revoke all on histobias.ppc_pools from public,anon,authenticated;
 create table if not exists histobias.codebook (id boolean primary key default true check(id), sections jsonb not null);
 alter table histobias.codebook enable row level security;
 create table if not exists histobias.organizers (
   id uuid primary key references auth.users(id), workspace jsonb, revision integer not null default 0
 );
+create table if not exists histobias.ppc_reviews (
+  owner_id uuid not null references histobias.organizers(id) on delete cascade,
+  fingerprint text not null check(fingerprint ~ '^[0-9a-f]{64}$'),
+  review jsonb not null check(jsonb_typeof(review)='object' and octet_length(review::text)<=65536),
+  created_at timestamptz not null default now(),
+  primary key(owner_id,fingerprint)
+);
+alter table histobias.ppc_reviews enable row level security;
+revoke all on histobias.ppc_reviews from public,anon,authenticated;
 create table if not exists histobias.assignments (
   id uuid primary key, owner_id uuid not null references histobias.organizers,
   created_at timestamptz not null default now(), snapshot jsonb not null, password_digest bytea not null,
@@ -53,7 +73,25 @@ begin
     where u.id = actor and u.email_confirmed_at is not null and not coalesce(u.is_anonymous,false)
   ) then raise insufficient_privilege; end if;
   insert into histobias.organizers(id) values(actor) on conflict do nothing;
-  if op = 'workspace' then
+  if op = 'ppc_review' then
+    if args ? 'review' then
+      insert into histobias.ppc_reviews(owner_id,fingerprint,review)
+        values(actor,args->>'fingerprint',args->'review') on conflict do nothing;
+    end if;
+    select review into result from histobias.ppc_reviews
+      where owner_id=actor and fingerprint=args->>'fingerprint';
+    return jsonb_build_object('review',result);
+  elsif op = 'ppc_pool' then
+    select jsonb_build_object('digest',digest,'payload',encode(ppc_pools.payload,'base64'))
+      into result from histobias.ppc_pools where language=args->>'language';
+    if result is null then raise exception 'PPC pool unavailable'; end if;
+    return result;
+  elsif op = 'ppc_index' then
+    select jsonb_build_object('digest',digest,'payload',encode(ppc_indexes.payload,'base64'))
+      into result from histobias.ppc_indexes where language=args->>'language';
+    if result is null then raise exception 'PPC index unavailable'; end if;
+    return result;
+  elsif op = 'workspace' then
     select jsonb_build_object('state',workspace,'guidelines',(select sections from histobias.codebook),'revision',revision) into result from histobias.organizers where id = actor;
     return result;
   elsif op = 'save_workspace' then

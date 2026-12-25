@@ -92,6 +92,7 @@ function assignmentFrom(body) {
       ...(workflowDirection === 'passes' ? {showC2Context: plan.showC2Context !== false} : {}),
       mapping: Object.fromEntries(sections.map(id => [id, plan.mapping[id]]))};
   }
+  if (typeof body.schema?.evaluation?.condition === 'string') schema.evaluation = {condition: body.schema.evaluation.condition.slice(0,80)};
   return {id: randomUUID(), email, name: name.trim(), language, workflowDirection, schema: sentenceSpanSchema(schema), sections: [...new Set(sections)], passages};
 }
 
@@ -102,6 +103,7 @@ function stateFor(body, assignment) {
   if (!assignment && (!Array.isArray(state.passages) || !state.passages.length ||
     !state.passages.every((entry) => object(entry) && typeof entry.text === 'string' && typeof entry.title === 'string' && typeof entry.source === 'string' && typeof entry.id === 'string' && entry.id.length > 0))) return null;
   const profile = {name: typeof state.profile?.name === 'string' ? state.profile.name.trim().slice(0, 100) : ''};
+  if (assignment && object(state.profile?.evaluation)) profile.evaluation = state.profile.evaluation;
   const schemaDefinition = !assignment && state.schemaDefinition ? parseSchema(state.schemaDefinition) : null;
   if (!assignment && state.schemaDefinition && !schemaDefinition) return null;
   return {
@@ -135,7 +137,7 @@ export async function createHostedServer({origin, adminEmails, verifyToken, data
       state: draft?.state ?? null};
     if (!assignment) hosted.assignments = storage.forCoordinator(user.subject);
     let page = embed(template, 'hosted-payload', hosted);
-    if (assignment) page = embed(page, 'assignment-payload', assignment);
+    if (assignment) page = embed(page.replace(/<script type="application\/json" id="pilot-(?:pool|review|en|it|pl|tr|index)">[^<]*<\/script>/g,''), 'assignment-payload', assignment);
     send(response, 200, page, 'text/html; charset=utf-8');
   }
 
@@ -157,7 +159,7 @@ export async function createHostedServer({origin, adminEmails, verifyToken, data
       const admin = adminEmails.has(user.email);
       const method = request.method;
       if (['POST', 'PUT'].includes(method) && request.headers.origin !== origin) return send(response, 403, {error: 'Request origin is not allowed.'});
-      if (method === 'GET' && pathname === '/') {
+      if (method === 'GET' && ['/', '/setup_data','/setup_data/'].includes(pathname)) {
         if (admin) { response.writeHead(303, {Location: '/admin'}); return response.end(); }
         return send(response, 200, signedInHome(user.email, storage.forAnnotator(user.email)), 'text/html; charset=utf-8');
       }

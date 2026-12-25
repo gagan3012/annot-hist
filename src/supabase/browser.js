@@ -1,4 +1,32 @@
 // Supabase-only adapter. RRZE uses the same workspace and response contracts over HTTP.
+// A private organizer-only snapshot, downloaded once per language per session.
+function ppcCloudLoader(rpc,expanded=false) {
+  const pending=new Map();
+  async function load(language) {
+    const {digest,payload}=await rpc(expanded?'ppc_pool':'ppc_index',{language});
+    const raw=atob(payload);
+    const bytes=new Uint8Array(raw.length);
+    for(let i=0;i<raw.length;i++) bytes[i]=raw.charCodeAt(i);
+    const sha=new Uint8Array(await crypto.subtle.digest('SHA-256',bytes));
+    if(Array.from(sha,n=>n.toString(16).padStart(2,'0')).join('')!==digest)
+      throw Error('Damaged PPC download');
+    const data=await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).json();
+    if(data.frame.language!==language || !data.pool.length || data.pool.some(r=>r.language!==language) ||
+        (expanded && (!data.frame.expanded || data.frame.digest!==data.index?.digest)) ||
+        !data.index || data.index.queries.length!==5 ||
+        atob(data.index.vectors).length!==(data.pool.length+data.index.queries.length)*384)
+      throw Error('Invalid PPC vector snapshot');
+    return data;
+  }
+  return language=>{
+    if(!pending.has(language)) pending.set(language,load(language).catch(error=>{
+      pending.delete(language);
+      throw error;
+    }));
+    return pending.get(language);
+  };
+}
+
 function startCloud(url, key) {
   const client = window.supabase.createClient(url, key, {
     auth: {persistSession: false, detectSessionInUrl: false, autoRefreshToken: true}
@@ -6,7 +34,7 @@ function startCloud(url, key) {
   const form = document.getElementById('access-form');
   const msg = document.getElementById('access-status');
   const id = /^#\/a\/([0-9a-f-]{36})$/.exec(location.hash)?.[1];
-  const base = location.href.split('#')[0].split('?')[0];
+  const base = location.href.split('#')[0].split('?')[0].replace(/setup_data\/?$/,'');
   const link = value => base + '#/a/' + value;
   window.addEventListener('hashchange', () => location.reload());
   if (location.hash && !id) {
@@ -49,6 +77,29 @@ function startCloud(url, key) {
         revision: initial.revision, assignments: id ? [] : await rpc('list')};
       window.histoCloud = {
         guidelines: initial.guidelines || [], link,
+        ppcPool: id ? undefined : ppcCloudLoader(rpc,true),
+        ppcIndex: id ? undefined : ppcCloudLoader(rpc),
+        reviewPpc: id ? undefined : async (language,rows,progress,signal) => {
+          const batches=[];
+          for(let i=0;i<rows.length;i+=10){
+            if(signal.aborted) throw Error('Review stopped.');
+            progress(i+1,Math.min(i+10,rows.length));
+            const {data,error}=await client.functions.invoke('ppc-review',{
+              body:{language,rows:rows.slice(i,i+10)},signal
+            });
+            if(error){
+              let message;
+              try {message=(await error.context.json()).error;} catch {}
+              throw Error(message || 'AI review is unavailable. Check your connection or sign in again.');
+            }
+            batches.push(data);
+          }
+          const {model,prompt}=batches[0];
+          if(batches.some(b=>b.model!==model||b.language!==language||b.prompt!==prompt))
+            throw Error('The review configuration changed. Retry this draw.');
+          return {language,model,prompt,results:batches.flatMap(b=>b.results),
+            batches:batches.map(({createdAt,cached})=>({createdAt,cached:!!cached}))};
+        },
         async signOut() {
           if (!id) await client.auth.signOut({scope:'local'});
           location.reload();

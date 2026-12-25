@@ -32,3 +32,6 @@ const page = read('dist/template.html').replace('<body>', () => `<body class="si
 if (!page.includes('id="workspace-script"')) throw Error('Missing deferred workspace');
 
 fs.writeFileSync(path.join(rootDir, 'dist/index.html'), page);
+
+fs.mkdirSync(path.join(rootDir,'dist/setup_data'),{recursive:true});
+fs.writeFileSync(path.join(rootDir,'dist/setup_data/index.html'),page);

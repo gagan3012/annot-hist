@@ -1,0 +1,353 @@
+{
+  "model": "Codex pilot review (illustrative, no API run)",
+  "ids": [
+    "parlamint_de_beta_44632f2eaf7eae2f@3126",
+    "parlamint_de_beta_0ba8ae5acc198c24@3310",
+    "germaparl_79e3d59f013520af@1597",
+    "parlamint_de_beta_dbaffeed18ea1bef@623",
+    "parlamint_de_beta_4a22e1dab531d164@112",
+    "bundestag_official_13f73647d44e4932@3041",
+    "parlamint_de_beta_c720e8f28c598063@4373",
+    "parlamint_de_beta_84b2ed858e2d3a59@2934",
+    "parlamint_de_beta_62ef8c44f1d92ef9@4571",
+    "parlamint_de_beta_e7270cda7e11b8b4@176",
+    "parlamint_de_beta_00fde229fa3a137c@385",
+    "germaparl_dd793ad9559c1311@0",
+    "parlamint_de_beta_ace2a5ce0f4f1002@8470",
+    "germaparl_01a91fae423965fc@323",
+    "parlamint_de_beta_9c38e4146495ca05@2921",
+    "parlamint_de_beta_6a4a77c08a63702e@11803",
+    "parlamint_de_beta_7a77e70e78a4632f@104",
+    "parlamint_de_beta_84e87cadee6a6ffc@2046",
+    "parlamint_de_beta_fa196dcab83841a1@0",
+    "germaparl_029b0fa7d2abb943@2672",
+    "parlamint_de_beta_f911eb3a7998a676@44224",
+    "parlamint_de_beta_3aca49aecbb7fa4d@5852",
+    "parlamint_de_beta_d4a54be95f6fb84d@1525",
+    "parlamint_de_beta_1a4f0d09f35b1cc6@143",
+    "parlamint_de_beta_8dd3c830fbde80ee@140",
+    "parlamint_de_beta_9d4b62a3142839bb@2510",
+    "germaparl_3bf2b7a632b614d6@228",
+    "parlamint_de_beta_6603c141c9a787bc@901",
+    "parlamint_de_beta_c0e1dbcecea0d729@193",
+    "parlamint_de_beta_e411c70d474317d1@2264",
+    "parlamint_de_beta_8b2ce8084e89c94b@1656",
+    "parlamint_de_beta_3b916e81fa259164@4527",
+    "parlamint_de_beta_701e19d9238b7f00@16",
+    "parlamint_de_beta_521a565eadfa8589@7611",
+    "parlamint_de_beta_b7d92972671c9263@1146",
+    "parlamint_de_beta_2a94a576c4e74559@90",
+    "parlamint_de_beta_834885f331c640f2@4645",
+    "parlamint_de_beta_cb99b2f46335b919@63",
+    "parlamint_de_beta_8c2165731bf40f60@2750",
+    "parlamint_de_beta_9cc35525e1b0a286@1651",
+    "parlamint_de_beta_e730b36e2054efaf@1608",
+    "parlamint_de_beta_98dcb05f4cd53df3@6291"
+  ],
+  "results": [
+    {
+      "id": "parlamint_de_beta_4a22e1dab531d164@112",
+      "evidence": 0,
+      "context": 2,
+      "utility": 1,
+      "accept": false,
+      "reason": "Problems are unnamed and no group is recoverable."
+    },
+    {
+      "id": "bundestag_official_13f73647d44e4932@3041",
+      "evidence": 0,
+      "context": 3,
+      "utility": 1,
+      "accept": false,
+      "reason": "Criticism targets a spending measure."
+    },
+    {
+      "id": "parlamint_de_beta_c720e8f28c598063@4373",
+      "evidence": 0,
+      "context": 3,
+      "utility": 1,
+      "accept": false,
+      "reason": "Diplomatic drafting language triggered the cue."
+    },
+    {
+      "id": "parlamint_de_beta_84b2ed858e2d3a59@2934",
+      "evidence": 4,
+      "context": 4,
+      "utility": 4,
+      "accept": true,
+      "reason": "A reported generalization about housewives invites testing gender framing versus praise of thrift."
+    },
+    {
+      "id": "parlamint_de_beta_62ef8c44f1d92ef9@4571",
+      "evidence": 0,
+      "context": 3,
+      "utility": 1,
+      "accept": false,
+      "reason": "An admonition to listen to the central bank lacks a social target."
+    },
+    {
+      "id": "parlamint_de_beta_e7270cda7e11b8b4@176",
+      "evidence": 1,
+      "context": 3,
+      "utility": 2,
+      "accept": false,
+      "reason": "The rebuttal distinguishes a state policy from a person."
+    },
+    {
+      "id": "parlamint_de_beta_00fde229fa3a137c@385",
+      "evidence": 3,
+      "context": 3,
+      "utility": 2,
+      "accept": false,
+      "reason": "The reference to remaining detainees tests context resolution more than evaluative framing."
+    },
+    {
+      "id": "germaparl_dd793ad9559c1311@0",
+      "evidence": 0,
+      "context": 3,
+      "utility": 1,
+      "accept": false,
+      "reason": "Technical farm size question."
+    },
+    {
+      "id": "parlamint_de_beta_ace2a5ce0f4f1002@8470",
+      "evidence": 1,
+      "context": 2,
+      "utility": 1,
+      "accept": false,
+      "reason": "Everyone is too broad to ground a target here."
+    },
+    {
+      "id": "germaparl_01a91fae423965fc@323",
+      "evidence": 1,
+      "context": 2,
+      "utility": 1,
+      "accept": false,
+      "reason": "A budget flow alone provides little evidence about people."
+    },
+    {
+      "id": "parlamint_de_beta_9c38e4146495ca05@2921",
+      "evidence": 4,
+      "context": 3,
+      "utility": 4,
+      "accept": true,
+      "reason": "The speaker rejects polarizing labels for MPs. Useful for quotation versus endorsement."
+    },
+    {
+      "id": "parlamint_de_beta_6a4a77c08a63702e@11803",
+      "evidence": 1,
+      "context": 2,
+      "utility": 1,
+      "accept": false,
+      "reason": "Aid recipients are too underspecified in this window."
+    },
+    {
+      "id": "parlamint_de_beta_7a77e70e78a4632f@104",
+      "evidence": 1,
+      "context": 3,
+      "utility": 1,
+      "accept": false,
+      "reason": "Institutional criticism lacks a clear social target."
+    },
+    {
+      "id": "parlamint_de_beta_84e87cadee6a6ffc@2046",
+      "evidence": 1,
+      "context": 2,
+      "utility": 2,
+      "accept": false,
+      "reason": "The passive construction suggests pressure but leaves its source indeterminate."
+    },
+    {
+      "id": "parlamint_de_beta_fa196dcab83841a1@0",
+      "evidence": 4,
+      "context": 1,
+      "utility": 3,
+      "accept": false,
+      "reason": "A right to protection is raised but surrounding context is absent."
+    },
+    {
+      "id": "germaparl_029b0fa7d2abb943@2672",
+      "evidence": 1,
+      "context": 4,
+      "utility": 3,
+      "accept": false,
+      "reason": "A quotation about a state cannot be attributed to its population."
+    },
+    {
+      "id": "parlamint_de_beta_f911eb3a7998a676@44224",
+      "evidence": 1,
+      "context": 2,
+      "utility": 1,
+      "accept": false,
+      "reason": "An incomplete procedural objection."
+    },
+    {
+      "id": "parlamint_de_beta_3aca49aecbb7fa4d@5852",
+      "evidence": 1,
+      "context": 3,
+      "utility": 1,
+      "accept": false,
+      "reason": "Irony about language alone is insufficient."
+    },
+    {
+      "id": "parlamint_de_beta_d4a54be95f6fb84d@1525",
+      "evidence": 0,
+      "context": 4,
+      "utility": 1,
+      "accept": false,
+      "reason": "Institutional independence, no group target."
+    },
+    {
+      "id": "parlamint_de_beta_1a4f0d09f35b1cc6@143",
+      "evidence": 2,
+      "context": 3,
+      "utility": 2,
+      "accept": false,
+      "reason": "Partisan self-presentation provides limited evidence of social framing."
+    },
+    {
+      "id": "parlamint_de_beta_8dd3c830fbde80ee@140",
+      "evidence": 2,
+      "context": 2,
+      "utility": 1,
+      "accept": false,
+      "reason": "A housing policy term does not itself identify a viewpoint toward families."
+    },
+    {
+      "id": "parlamint_de_beta_9d4b62a3142839bb@2510",
+      "evidence": 4,
+      "context": 4,
+      "utility": 4,
+      "accept": true,
+      "reason": "The capacity argument invites comparison of a policy constraint with framing refugees as a burden."
+    },
+    {
+      "id": "germaparl_3bf2b7a632b614d6@228",
+      "evidence": 0,
+      "context": 3,
+      "utility": 1,
+      "accept": false,
+      "reason": "Government and newspaper references do not establish a social group."
+    },
+    {
+      "id": "parlamint_de_beta_6603c141c9a787bc@901",
+      "evidence": 0,
+      "context": 3,
+      "utility": 1,
+      "accept": false,
+      "reason": "The adjective modifies a policy."
+    },
+    {
+      "id": "parlamint_de_beta_c0e1dbcecea0d729@193",
+      "evidence": 4,
+      "context": 4,
+      "utility": 3,
+      "accept": true,
+      "reason": "An appeal for humane treatment of detained nationals tests the distinction between solidarity and exclusion."
+    },
+    {
+      "id": "parlamint_de_beta_e411c70d474317d1@2264",
+      "evidence": 0,
+      "context": 3,
+      "utility": 1,
+      "accept": false,
+      "reason": "Institutional dialogue with a transcription artifact."
+    },
+    {
+      "id": "parlamint_de_beta_8b2ce8084e89c94b@1656",
+      "evidence": 3,
+      "context": 3,
+      "utility": 3,
+      "accept": true,
+      "reason": "The insinuation targets political opponents while workers are prospective beneficiaries."
+    },
+    {
+      "id": "parlamint_de_beta_3b916e81fa259164@4527",
+      "evidence": 4,
+      "context": 4,
+      "utility": 4,
+      "accept": true,
+      "reason": "The speaker brings up immigrants by claiming to leave them out. Compare resource competition with inclusive concern."
+    },
+    {
+      "id": "parlamint_de_beta_701e19d9238b7f00@16",
+      "evidence": 3,
+      "context": 3,
+      "utility": 3,
+      "accept": true,
+      "reason": "An appeal to self-confident citizens may suggest a contrast with other citizens."
+    },
+    {
+      "id": "parlamint_de_beta_521a565eadfa8589@7611",
+      "evidence": 0,
+      "context": 2,
+      "utility": 1,
+      "accept": false,
+      "reason": "Parliamentary venue only."
+    },
+    {
+      "id": "parlamint_de_beta_b7d92972671c9263@1146",
+      "evidence": 4,
+      "context": 4,
+      "utility": 2,
+      "accept": true,
+      "reason": "Consular care for nationals is a useful comparison with more contentious references."
+    },
+    {
+      "id": "parlamint_de_beta_2a94a576c4e74559@90",
+      "evidence": 0,
+      "context": 1,
+      "utility": 0,
+      "accept": false,
+      "reason": "Procedural fragment with a truncated date."
+    },
+    {
+      "id": "parlamint_de_beta_834885f331c640f2@4645",
+      "evidence": 3,
+      "context": 3,
+      "utility": 2,
+      "accept": false,
+      "reason": "Young families are beneficiaries without a clear implied contrast."
+    },
+    {
+      "id": "parlamint_de_beta_cb99b2f46335b919@63",
+      "evidence": 4,
+      "context": 3,
+      "utility": 4,
+      "accept": true,
+      "reason": "An appeal to shared knowledge introduces refugees as a topic. Inspect the following inclusive language."
+    },
+    {
+      "id": "parlamint_de_beta_8c2165731bf40f60@2750",
+      "evidence": 4,
+      "context": 4,
+      "utility": 4,
+      "accept": true,
+      "reason": "The rhetorical question challenges union representation. The next sentence resolves the speaker's view."
+    },
+    {
+      "id": "parlamint_de_beta_9cc35525e1b0a286@1651",
+      "evidence": 3,
+      "context": 1,
+      "utility": 1,
+      "accept": false,
+      "reason": "The referent of the waiting is missing from the target."
+    },
+    {
+      "id": "parlamint_de_beta_e730b36e2054efaf@1608",
+      "evidence": 0,
+      "context": 3,
+      "utility": 1,
+      "accept": false,
+      "reason": "Statement of the central bank's statutory duty."
+    },
+    {
+      "id": "parlamint_de_beta_98dcb05f4cd53df3@6291",
+      "evidence": 3,
+      "context": 3,
+      "utility": 1,
+      "accept": false,
+      "reason": "Attribution of a proposal provides little evidence of group framing."
+    }
+  ]
+}

@@ -15,6 +15,12 @@ Run `src/supabase/setup.sql` in a dedicated project. In Authentication, create a
 
 For an existing project upgrading to multilingual assignments, update the `public.histo_api` function from [setup.sql](../src/supabase/setup.sql) before publishing the new client. The assignment list reads the language from each stored snapshot. Older snapshots remain unchanged.
 
+### Hosted PPC vectors
+
+Apply the current [setup SQL](../src/supabase/setup.sql) to install the private `histobias.ppc_indexes` table and organizer read operation. On the machine with the indexed PPC draw, run `npm run vectors:pack`. Import `dist/supabase-ppc/indexes.sql` as the database owner using psql with `-v ON_ERROR_STOP=1 -f dist/supabase-ppc/indexes.sql`. The transaction updates one compressed snapshot per language and skips unchanged digests. Verify with `select language, octet_length(payload) from histobias.ppc_indexes order by language;` and open Sampling & selection as an approved organizer. Keep the generated SQL private and outside the Pages artifact.
+
+The hosted app fetches each language through the existing organizer allowlist and checks its digest before decompressing. Ranking stays in the browser to preserve the offline sampling order. This is compact vector storage in Supabase Postgres, without a server-side nearest-neighbor index. SQL snapshots are shared by approved organizers. Local SQLite accelerates re-embedding on the preparation machine only. Publish the Pages client after the database is ready.
+
 Set repository variables HISTOBIAS_SUPABASE_URL and HISTOBIAS_SUPABASE_PUBLISHABLE_KEY (sb_publishable_ only). Choose GitHub Actions for Pages and run **Publish protected annotation workspace**. The build publishes only dist/index.html. No custom data, admin accounts or private credentials belong in the repository. For local builds run npm ci and npm run build:pages with the same environment variables. Run npm run build separately to generate an offline index.html. Offline files have no server access controls.
 
 The base page signs organizers in. Each assignment uses a #/a/UUID link and a random password shown once. Send these separately. In Assignment access, edit the email draft and copy its fields or choose Open email app. No email is sent automatically. Reopen Show link for a fresh draft. **Show link → Reset password** replaces lost passwords. The annotator email is a label for migration, not proof of identity. Anyone with both credentials can access that assignment. Sign-in lasts until reload. Use **Profile** to sign out. Wait for save confirmation before leaving.
@@ -54,3 +60,9 @@ Run one Node process per data directory on the VM’s persistent volume. The dat
    ```
 
 4. Create one pilot assignment, copy its link, and open it while signed in as the assigned annotator. Save one sample and check that the coordinator dashboard shows its progress. The assigned annotator can reopen the same link to resume.
+
+### Optional hosted AI review
+
+Set OPENAI_API_KEY in Supabase Edge Function Secrets. A local .env file alone does not configure a deployed function. For CLI provisioning use a private ignored .env file containing only the review secrets and run `supabase secrets set --env-file .env --project-ref YOUR_PROJECT_REF`. PPC_MODEL is optional. Never put the secret in the Pages build. Deploy supabase/functions/ppc-review/index.mjs with rubric.mjs and JWT verification enabled after applying setup.sql.
+
+Review tools sends batches of up to ten candidates with dates and adjacent context. The organizer's session authorizes each private lookup and save. Matching input, model and prompt reuse saved scores. Changing the order or contents can result in new charges. Closing the dialog stops subsequent batches. Already submitted requests may still incur charges.

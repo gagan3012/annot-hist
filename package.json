@@ -5,6 +5,11 @@
   "scripts": {
     "build:pages": "node scripts/build-pages.cjs",
     "build": "node scripts/build-offline.cjs",
+    "pilot": "node scripts/ppc-pilot.cjs && npm run build",
+    "vectors:import": "node -e \"const p=require('node:child_process').spawnSync(process.platform==='win32'?'dist/semantic-venv/Scripts/python.exe':'dist/semantic-venv/bin/python',['scripts/ppc_vectors.py', ...process.argv.slice(1)],{stdio:'inherit'}); process.exit(p.status??1)\"",
+    "vectors:pack": "node scripts/pack-supabase-ppc.cjs",
+    "compare:corpus": "node scripts/compare-corpus.cjs",
+    "sampling": "node scripts/build-offline.cjs && node scripts/rank-ppc.cjs --serve",
     "test": "node --test",
     "start": "node src/server/hosted.mjs"
   },

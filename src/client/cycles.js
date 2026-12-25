@@ -362,6 +362,7 @@ function c2Context(response, text) {
     rows.push(`<div><strong>${h(labels)}</strong> ${[...new Set(descriptions)].join(' · ')}</div>`);
   }
   const spans = response?.groupSpans || [];
+  if (response?.inference?.group) rows.push('<div>Inferred group · '+h(response.inference.group)+'</div>');
   for (const span of spans) mark(span, 'Group span');
   if (spans.length) rows.push(`<div class="chips">${spans.map(span => `<span class="chip">${quote(span)}</span>`).join('')}</div>`);
   const html = `<section class="c2-context" aria-label="C2 groups and spans">

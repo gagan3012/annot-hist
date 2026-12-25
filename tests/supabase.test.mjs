@@ -17,13 +17,30 @@ test('private assignments, rotation, stale writes and portable drafts', async t=
     insert into auth.users values ('00000000-0000-0000-0000-000000000001','admin@example.org',now(),false),
       ('00000000-0000-0000-0000-000000000002','outsider@example.org',now(),false);`);
   await db.exec(await readFile(new URL('../src/supabase/setup.sql', import.meta.url),'utf8'));
+  const payload = Buffer.from('sample vector snapshot');
+  await db.query("insert into histobias.ppc_indexes values ('de', encode(sha256($1::bytea),'hex'), $1::bytea)",[payload]);
+  await db.exec("insert into histobias.ppc_pools select * from histobias.ppc_indexes");
   const rpc=async(op,args={})=>(await db.query('select public.histo_api($1,$2::jsonb) as result',[op,JSON.stringify(args)])).rows[0].result;
   await db.exec("insert into histobias.allowed_emails values ('admin@example.org'); set role anon");
   await assert.rejects(db.query('select * from histobias.assignments'));
   await assert.rejects(rpc('list'));
+  await assert.rejects(rpc('ppc_index',{language:'de'}));
+  await assert.rejects(rpc('ppc_pool',{language:'de'}));
   await db.exec("set role authenticated; set app.actor='00000000-0000-0000-0000-000000000002'");
   await assert.rejects(rpc('workspace'));
+  await assert.rejects(rpc('ppc_index',{language:'de'}));
   await db.exec("set app.actor='00000000-0000-0000-0000-000000000001'");
+  const fingerprint='a'.repeat(64);
+  await assert.rejects(db.query('select * from histobias.ppc_reviews'));
+  await rpc('ppc_review',{fingerprint,review:{model:'example'}});
+  assert.equal((await rpc('ppc_review',{fingerprint})).review.model,'example');
+  await db.exec("reset role; insert into histobias.allowed_emails values ('outsider@example.org'); set role authenticated; set app.actor='00000000-0000-0000-0000-000000000002'");
+  assert.equal((await rpc('ppc_review',{fingerprint})).review,null);
+  await db.exec("reset role; delete from histobias.allowed_emails where email='outsider@example.org'; set role authenticated; set app.actor='00000000-0000-0000-0000-000000000001'");
+  await assert.rejects(db.query('select * from histobias.ppc_indexes'));
+  assert.equal((await rpc('ppc_pool',{language:'de'})).payload,payload.toString('base64'));
+  assert.equal((await rpc('ppc_index',{language:'de'})).payload,payload.toString('base64'));
+  await assert.rejects(rpc('ppc_index',{language:'pl'}));
   await rpc('save_workspace',{revision:0,state:{readings:{}}});
   assert.equal((await rpc('workspace')).revision,1);
   const assignment={name:'Test',language:'pl',email:'reader@example.org',sections:['1.1'],schema:{},workflowDirection:'passes',
