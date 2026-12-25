@@ -737,18 +737,14 @@ dialog:has(#sample-results:not([hidden])) {width:min(1390px,calc(100% - 20px));m
 .compare-nav details[open] {flex-basis:100%;}
 .method-guide {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(245px,100%),1fr));gap:8px;}
 .method-guide div {padding:12px;border-radius:9px;background:var(--cream);}
-.method-example {margin:.5rem 0;padding:.6rem;background:var(--paper);border:1px solid var(--line);border-radius:9px;font-size:.82rem;color:var(--muted);}
-.method-example figcaption {font-weight:700;margin-bottom:.3rem;}
-.example-row {display:grid;grid-template-columns:1.4rem 1fr 4.6rem;gap:.35rem;align-items:center;padding:.12rem 0;}
-.example-row b {text-align:center;border-radius:50%;}
-.example-row.picked {color:var(--green);font-weight:650;}
-.example-row.picked b {background:var(--green);color:var(--paper);}
-.example-row span:last-child {text-align:right;font-variant-numeric:tabular-nums;background:linear-gradient(to right,currentColor var(--score),transparent var(--score)) bottom left / 100% 2px no-repeat;padding-bottom:2px;}
-.method-example small {display:block;margin-top:.45rem;font-size:inherit;}
+.method-diagram {margin:.55rem 0;padding:.65rem;background:var(--paper);border:1px solid var(--line);border-radius:9px;color:var(--muted);font-size:.85rem;}
+.method-diagram svg {display:block;width:100%;max-width:330px;margin:0 auto .45rem;color:var(--green);font:600 12px system-ui,sans-serif;}
+.method-diagram :is(rect,circle) {fill:var(--soft-green);stroke:currentColor;}
+.method-diagram path {fill:none;stroke:currentColor;stroke-width:1.6;stroke-linejoin:round;}
+.method-diagram text {fill:currentColor;}
 @media(min-width:650px){
- #method-preview .method-example {display:grid;grid-template-columns:1fr 1fr;column-gap:1.2rem;}
- #method-preview .example-row {grid-column:1;}
- #method-preview small {grid-column:2;grid-row:1/6;align-self:center;margin:0;}
+ #method-preview .method-diagram {display:grid;grid-template-columns:1fr 1fr;gap:1rem;align-items:center;}
+ #method-preview svg {margin-bottom:0;}
 }
 .method-grid {display:grid;grid-template-columns:repeat(var(--columns),minmax(0,1fr));gap:10px;margin-top:10px;}
 .method-card {display:flex;flex-direction:column;gap:7px;overflow-wrap:anywhere;padding:14px;border:1px solid var(--line);background:var(--paper);border-radius:12px;}

@@ -79,21 +79,39 @@ function samplingWorkspace() {
     plain:'Ranks candidates by MiniLM cosine similarity and a capped bonus for lexical category matches.',
     hybrid:'Combines lexical matching and MiniLM cosine similarity with Maximal Marginal Relevance (MMR) reranking.'
   };
-  // Keep the same four illustrative sentences across methods so the picks are comparable.
-  const methodExample=key=>{
-    const [order,labels,reason]={
-      random:[[3,1],['3rd','2nd','4th','1st'],'A seeded shuffle puts D and B first. Changing the seed can change the order.'],
-      baseline:[[0,2],['Group','Group','Cue','No hit'],'With one slot per category, A fills the group slot and C fills the cue slot.'],
-      plain:[[0,1],['0.92','0.89','0.80','0.22'],'A and B score highest for relevance, even though they say almost the same thing.'],
-      hybrid:[[0,2],['0.92','0.89','0.80','0.22'],'After A, the similarity penalty moves B below C. The bars show relevance before the penalty.']
-    }[key];
-    const scores=key==='plain'||key==='hybrid';
-    return `<figure class="method-example"><figcaption>Example · Pick two</figcaption>${['A · Tenant costs','B · Renter costs','C · Alleged fraud','D · Rail routes'].map((title,i)=>{
-      const rank=order.indexOf(i)+1;
-      return `<span class="example-row${rank?' picked':''}"><b aria-label="${rank?'Pick '+rank:'Skipped'}">${rank||'–'}</b><span>${title}</span><span style="--score:${scores?Math.round(+labels[i]*100):0}%">${labels[i]}</span></span>`;
-    }).join('')}<small>${reason}</small></figure>`;
+  const methodDiagram=key=>{
+    const label=(x,y,text)=>`<text x="${x}" y="${y}" text-anchor="middle" dy=".35em">${text}</text>`;
+    const box=(x,y,w,line,sub='')=>`<g><rect x="${x}" y="${y}" width="${w}" height="${sub?40:28}" rx="7"/>${label(x+w/2,y+(sub?12:14),line)}${sub?label(x+w/2,y+27,sub):''}</g>`;
+    const arrow=(x,y)=>`<path d="M${x} ${y}h16m-5 -5l5 5 -5 5"/>`;
+    let graphic,caption;
+    if(key==='random'){
+      graphic=label(30,11,'Pool')+label(113,11,'Seeded shuffle')+label(246,11,'Draw once');
+      [2,0,3,1].forEach((to,i)=>{
+        const y=32+i*20,end=32+to*20;
+        graphic+=`<path d="M44 ${y} C100 ${y} 120 ${end} 178 ${end}"/><circle cx="30" cy="${y}" r="9"/><circle cx="188" cy="${end}" r="9"/>`+label(30,y,i+1)+label(188,end,i+1);
+      });
+      graphic+=arrow(204,62)+box(224,42,74,'No','repeats');
+      caption='The seed fixes the shuffle. With strata enabled, take turns across groups such as decades, skipping sentences already drawn.';
+    }else if(key==='baseline'){
+      graphic=box(2,35,72,'Match','keywords')+
+        '<path d="M74 55H86V21H100M86 55V89H100M196 21H210V89H196"/>'+
+        box(100,7,96,'Category A')+box(100,75,96,'Category B')+
+        label(148,55,'Split slots')+arrow(210,55)+box(230,35,68,'Fill','quotas');
+      caption='Divide slots across enabled categories. Draw matching sentences for each, then fill unused slots from other matches.';
+    }else if(key==='plain'){
+      graphic=box(2,6,116,'MiniLM cosine','× 0.80')+box(2,64,116,'Keyword bonus','up to 0.20')+
+        '<path d="M118 26H137V84H118"/><circle cx="137" cy="55" r="12"/>'+label(137,55,'+')+
+        arrow(149,55)+box(169,35,72,'Relevance','score')+arrow(243,55)+box(263,41,36,'Pick');
+      caption='Add the best query similarity, weighted by 0.8, to the keyword bonus. Pick the highest eligible score within each stratum.';
+    }else{
+      graphic=box(2,3,102,'Relevance')+box(2,49,102,'Similarity','to prior picks')+
+        '<path d="M104 17H113V69H104"/>'+arrow(113,42)+box(133,22,84,'Weighted','difference')+arrow(218,42)+box(238,22,60,'Pick','best')+
+        '<path d="M268 62V98H53V90m-4 4 4 -4 4 4"/>'+label(186,85,'Update and repeat');
+      caption='Start with hybrid relevance. After each pick, penalize candidates similar to any prior pick. Higher diversity gives this penalty more weight.';
+    }
+    return `<figure class="method-diagram"><svg viewBox="0 0 300 110" role="img" aria-label="How ${names[key]} works">${graphic}</svg><figcaption>${caption}</figcaption></figure>`;
   };
-  const methodGuide=()=>`<div class="method-guide">${Object.entries(names).map(([key,name])=>`<div><strong>${name}</strong>${methodExample(key)}${descriptions[key]} ${({
+  const methodGuide=()=>`<div class="method-guide">${Object.entries(names).map(([key,name])=>`<div><strong>${name}</strong>${methodDiagram(key)}${descriptions[key]} ${({
     random:'With stratification enabled, the sampler cycles through nonempty strata. Record and speaker caps constrain eligibility. Retain the original draw for a random baseline.',
     baseline:'The sampler divides the budget evenly among enabled categories, assigns remainders in display order and redistributes unfilled quotas in a second pass.',
     plain:'The base score is 0.8 × maximum cosine similarity to an enabled query plus 0.11 per matched category, capped at 0.20 for the lexical component.',
@@ -619,7 +637,7 @@ function samplingWorkspace() {
     $('query-help').hidden=!isHybrid();
     $('sample-llm').disabled=!keep();
     $('index-status').textContent=!keep()?'Only random controls will be drawn.':descriptions[method()];
-    $('method-preview').innerHTML=keep()?methodExample(method()):'';
+    $('method-preview').innerHTML=keep()?methodDiagram(method()):'';
     $('review-help').textContent=!keep()?'Controls skip review.':!mustReview()?'Select sentences manually. AI review is optional under Review tools.':
       cloud?.reviewPpc || document.querySelector('meta[name="local-review"]')?'Run a paid OpenAI review or import ratings in the next step.':'Import ratings on the next screen, or uncheck to choose sentences yourself.';
     const fields=['country','doc_type','granularity','source','house','party'];
