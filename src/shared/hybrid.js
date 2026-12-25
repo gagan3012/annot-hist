@@ -40,10 +40,55 @@ function fitRelevance(vectors,labels) {
   return x=>1/(1+Math.exp(-vectorDot(w,x)));
 }
 
+// PPC adaptation of MaxHerding. Estimate the expectation on a fixed subset
+// of the seeded permutation, while allowing every eligible row to win.
+function coverageObjective(items) {
+  const anchors=items.slice(0,128);
+  const covered=new Float32Array(anchors.length);
+  for(const item of items){
+    item.affinity=Float32Array.from(anchors,a=>Math.max(0,Math.min(1,vectorDot(a.x,item.x))));
+  }
+  return {
+    audit:{anchors:anchors.map(a=>a.row.id),kernel:'positive cosine'},
+    score(item){
+      let gain=0;
+      for(let j=0;j<covered.length;j++) gain+=Math.max(0,item.affinity[j]-covered[j]);
+      return gain/covered.length;
+    },
+    update(best){
+      for(let j=0;j<covered.length;j++) covered[j]=Math.max(covered[j],best.affinity[j]);
+    }
+  };
+}
+
+// Incremental Cholesky on the similarity matrix. Quality weights factor
+// out of the determinant, so only the diagonal log gain needs the utility.
+function dppObjective(items,limit,full) {
+  const ridge=0.01;
+  for(const item of items){
+    item.factor=new Float64Array(Math.min(limit,items.length));
+    item.residual=vectorDot(item.x,item.x)+ridge;
+  }
+  return {
+    audit:{kernel:'cosine',ridge,quality:'exp(utility)'},
+    score:(item,utility)=>2*utility+Math.log(item.residual),
+    update(best,k){
+      const diagonal=Math.sqrt(best.residual);
+      for(const item of items){
+        if(full(item.row))continue;
+        let cross=vectorDot(item.x,best.x);
+        for(let j=0;j<k;j++) cross-=item.factor[j]*best.factor[j];
+        const entry=item.factor[k]=cross/diagonal;
+        item.residual=Math.max(ridge,item.residual-entry*entry);
+      }
+    }
+  };
+}
+
 function hybridCandidates({rows,hits,full,options,index,add}) {
   const {vectors,queries}=index;
   const {limit,terms,strata='decade',diversity=0.35,feedback={}}=options;
-  const predict=fitRelevance(vectors,feedback);
+  const predict=options.method==='coverage'?null:fitRelevance(vectors,feedback);
   const themes=['indirect','explicit','general','exclusion','solidarity'];
   const enabled=themes.map((name,i)=>terms[name]?.trim()?i:-1).filter(i=>i>=0);
   if (!enabled.length) throw Error('Enable at least one semantic category. Custom terms add lexical matches.');
@@ -66,8 +111,9 @@ function hybridCandidates({rows,hits,full,options,index,add}) {
     candidates.push({row,x,matches,semantic,topic,group,stratum,probability,
       relevance:predict?0.45*relevance+0.55*probability:relevance,similarity:0});
   }
-  // Greedy maximal marginal relevance. Within each stratum take a diverse batch,
-  // devoting every fourth acquisition to uncertain predictions once trained.
+  const objective=options.method==='coverage'?coverageObjective(candidates)
+    :options.method==='dpp'?dppObjective(candidates,limit,full):null;
+  // Apply the same stratum rotation, caps, and seeded tie order to all objectives.
   const strataCount=new Map();
   for(let k=0;k<limit;k++) {
     let best,score=-Infinity,least=Infinity;
@@ -77,19 +123,21 @@ function hybridCandidates({rows,hits,full,options,index,add}) {
       const used=strataCount.get(item.stratum)||0;
       if(used>least) continue;
       const utility=uncertainty?1-2*Math.abs(item.probability-0.5):item.relevance;
-      const value=(1-diversity)*utility-diversity*item.similarity;
+      const value=objective?objective.score(item,utility):(1-diversity)*utility-diversity*item.similarity;
       if(used<least || value>score){best=item;score=value;least=used;}
     }
     if(!best) break;
     strataCount.set(best.stratum,least+1);
     const {row,group,matches,semantic,topic,similarity,probability}=best;
     add(row,group,{matches,retrieval:{rank:k+1,semantic,topic,similarity,probability,score,
-      acquisition:uncertainty?'uncertainty':predict?'learned':'hybrid'}});
-    for(const other of candidates) {
+      ...(objective?{objective:options.method,relevance:best.relevance}:{}),
+      acquisition:uncertainty?'uncertainty':predict?'learned':options.method}});
+    if(objective) objective.update(best,k);
+    else for(const other of candidates) {
       if(!full(other.row)) other.similarity=Math.max(other.similarity,vectorDot(best.x,other.x));
     }
   }
-  return {trained:Boolean(predict),...index.meta};
+  return {trained:Boolean(predict),...index.meta,...(objective?{objective:options.method,...objective.audit}:{})};
 }
 
 function compareDraws(baseline,hybrid) {

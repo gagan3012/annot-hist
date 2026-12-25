@@ -101,3 +101,32 @@ test('semantic distribution counts each pair once and detects missing vectors',(
   vectors.delete('b');
   assert.equal(hybrid.ppcSimilarity(rows,vectors),null);
 });
+
+for(const method of ['coverage','dpp']){
+  test(method+' is reproducible, shares controls and respects exclusions and speaker caps',()=>{
+    const rows=pool.map((r,i)=>({...r,date:i%2?'1985':'2003',speaker:'speaker'+(i%10)}));
+    const config={...options,method,strata:'decade',perSpeaker:1,excluded:['en-8-r8']};
+    const draw=sampler.samplePpc(rows,config,index);
+    assert.deepEqual(draw,sampler.samplePpc(rows,config,index));
+    assert.deepEqual(draw.rows[0],sampler.samplePpc(rows,options,index).rows[0]);
+    assert.equal(new Set(draw.rows.map(r=>r.speaker)).size,6);
+    assert(!draw.rows.some(r=>r.row===8));
+    assert.equal(draw.semanticIndex.objective,method);
+    assert(draw.rows.slice(1).every(r=>Number.isFinite(r.retrieval.score)));
+    assert.deepEqual(new Set(draw.rows.slice(1,3).map(r=>r.date)),new Set(['1985','2003']));
+    assert.throws(()=>sampler.samplePpc(rows,config),/index/);
+  });
+}
+test('coverage represents the majority first, then the uncovered direction',()=>{
+  const draw=sampler.samplePpc(pool,{...options,method:'coverage',controls:0},index);
+  assert.equal(draw.semanticIndex.anchors.length,pool.length);
+  assert.deepEqual(draw.rows.map(r=>r.retrieval.score),[17/18,1/18,0,0,0]);
+  assert.equal(draw.rows[1].row,8);
+});
+test('DPP gain agrees with the regularized determinant on orthogonal and repeated vectors',()=>{
+  const draw=sampler.samplePpc(pool,{...options,method:'dpp',controls:0},index);
+  assert.equal(draw.rows[1].row,8);
+  const gains=draw.rows.map(({retrieval:r})=>Math.exp(r.score-2*r.relevance));
+  assert(Math.abs(gains[0]-1.01)<1e-8 && Math.abs(gains[1]-1.01)<1e-8);
+  assert(Math.abs(gains[2]-(1.01-1/1.01))<1e-8);
+});

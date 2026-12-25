@@ -7,7 +7,7 @@ const {ppcProfiles,samplePpc,cuePatterns}=require('../src/shared/sampling.js');
 const {decodePpcIndex}=require('../src/shared/hybrid.js');
 const root=path.resolve('dist/full-ppc',process.env.PPC_DRAW||'draw-2027-2000');
 const languages=Object.keys(ppcProfiles);
-const methods=['Random','Keyword','Hybrid','Hybrid + diversity'];
+const methods=['Random','Keyword','Hybrid','Hybrid + diversity','Semantic coverage','Relevance DPP'];
 const totals=[],details=[],aggregates=[];
 const mean=xs=>xs.reduce((a,b)=>a+b,0)/xs.length;
 const round=x=>Number(x.toFixed(3));
@@ -46,7 +46,8 @@ for(const language of languages) {
     const keyword=samplePpc(pool,options);
     meta.uniqueEligible=keyword.eligible;
     const arms=[samplePpc(pool,{...options,controls:42,limit:0}),keyword,
-      ...[0,.35].map(diversity=>samplePpc(pool,{...options,method:'hybrid',diversity},index))];
+      ...[0,.35].map(diversity=>samplePpc(pool,{...options,method:'hybrid',diversity},index)),
+      ...['coverage','dpp'].map(method=>samplePpc(pool,{...options,method},index))];
     const controls=keyword.rows.slice(0,4).map(r=>r.id);
     const lexical=new Set(keyword.rows.slice(4).map(r=>r.id));
     for(const [i,draw] of arms.entries()){
@@ -79,4 +80,4 @@ function csv(filename,rows){
 csv('coverage.csv',totals);
 csv('comparison.csv',aggregates);
 fs.writeFileSync(path.join(root,'runs.json'),JSON.stringify({totals,aggregates,details},null,2));
-console.table(aggregates.slice(-4));
+console.table(aggregates.slice(-methods.length));

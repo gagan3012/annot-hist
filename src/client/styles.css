@@ -902,6 +902,11 @@ dialog#modal:has(#sampler) .panel-head {flex-wrap:wrap;gap:10px;padding-block:12
 :is([data-method=baseline],[data-kind=baseline]) {--tone:#cb762a;}
 :is([data-method=plain],[data-kind=plain]) {--tone:#139685;}
 :is([data-method=hybrid],[data-kind=hybrid]) {--tone:#8162df;}
+:is([data-method=coverage],[data-kind=coverage]) {--tone:#c35188;}
+:is([data-method=dpp],[data-kind=dpp]) {--tone:#69893a;}
+@media(min-width:1250px){
+ .design-fields .method-options {grid-template-columns:repeat(3,minmax(0,1fr));}
+}
 .method-options button {text-align:left;display:grid;align-content:start;gap:6px;background:var(--paper);border:1px solid var(--line);padding:13px;border-radius:12px;}
 .method-options button:hover:enabled,.method-options [aria-pressed=true] {border-color:var(--tone);background:color-mix(in srgb,var(--tone) 6%,var(--paper));}
 .method-options [aria-pressed=true] {box-shadow:0 0 0 1px var(--tone);}

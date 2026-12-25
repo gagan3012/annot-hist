@@ -2,7 +2,7 @@
 
 ## Preparing an annotation batch
 
-Open **Setup → Selection and sampling** and choose the language, filters, balance, caps and assignment size. The **Configure** preview shows the filtered pool, planned assignment, and decade shares for the draw before review. **Compare methods** compares random, keyword, hybrid and diversity-weighted hybrid draws on the same indexed records. Only random and keyword are available without an index. Legacy rules and controls-only assignments skip comparison.
+Open **Setup → Selection and sampling** and choose the language, filters, balance, caps and assignment size. The **Configure** preview shows the filtered pool, planned assignment, and decade shares for the draw before review. **Compare methods** compares random, keyword, hybrid, MMR, semantic coverage and relevance DPP draws on the same indexed records. Only random and keyword are available without an index. Legacy rules and controls-only assignments skip comparison.
 
 **Compare methods** shows the same draw position in each column. Narrow windows have two method selectors. Use **Unique only** to hide sentences found by multiple methods. **How to compare** explains the methods and shows coverage statistics.
 
@@ -15,6 +15,41 @@ Open **Setup → Selection and sampling** and choose the language, filters, bala
 For an unfiltered random comparison, disable reranking and retain the initial picks. Manual changes or model review can change the distribution. Relevance and bias require independent human judgments.
 
 The [full-corpus workflow](full-ppc.md) takes precedence when all five corpus indexes are present. The fixed-window instructions and counts below document the original pilot. Set PPC_PILOT=1 before building to reproduce that version.
+
+## Two further selection methods for PPC
+
+These methods reuse normalized multilingual MiniLM embeddings. They share the configured eligibility filters, seeded ordering, controls, record and speaker caps, and least-represented stratum rule with the hybrid methods. Comparisons use the same pool within each language. The diagrams and audit identify the selection objective. Scores have different units across methods.
+
+### Semantic coverage
+
+[Bae, Noh and Sutherland (2024)](https://arxiv.org/abs/2407.12212) study generalized coverage in low-budget active learning on image classification tasks. Our text adaptation estimates the objective over at most 128 anchors, taken from the seeded permutation after controls and exclusions. All remaining eligible sentences can be selected, including the anchors. For each anchor, track the maximum positive cosine similarity to any selected candidate, starting at zero. Pick the candidate that produces the largest mean improvement. The audit stores the anchor IDs and per-pick gains.
+
+This arm is query-independent. The shared comparison still requires a search category for the other methods. Topic matches are descriptive only. Previous exclusions apply, but relevance feedback does not reweight this arm. Small or unusual groups may be missed by the anchor sample. Repeating seeds helps measure that sensitivity.
+
+### Relevance DPP
+
+[Wang et al. (EMNLP 2024)](https://aclanthology.org/2024.emnlp-main.74/) use a determinantal point process for selective annotation. [Du et al. (EMNLP 2025)](https://aclanthology.org/2025.emnlp-main.1376/) study nonsymmetric correlations for in-context example selection. Our implementation uses a symmetric, relevance-weighted DPP and [incremental Cholesky updates](https://papers.neurips.cc/paper/7805-fast-greedy-map-inference-for-determinantal-point-process-to-improve-recommendation-diversity.pdf). It does not reproduce either paper’s language-model scoring or training.
+
+For unit embedding rows X and diagonal weights Q, the kernel is Q (XXᵀ + 0.01 I) Q. Each diagonal weight is exp(utility). Greedy fixed-budget MAP selection maximizes the incremental log determinant subject to the same draw constraints. The score is twice the current utility plus the log residual variance after projecting against earlier selections. The ridge keeps duplicate directions finite. This is deterministic greedy selection, not a random draw from a DPP. Initial utility is hybrid relevance. After training, the same feedback blend and every-fourth uncertainty step used for hybrid retrieval apply. Switching utility during an active round means the objective changes within that round.
+
+### Evaluation
+
+Run `PPC_DRAW=draw-2027-10000 node scripts/compare-corpus.cjs` followed by `node scripts/measure-coverage.cjs` with the expanded local indexes. This benchmark used PPC revision `ca14d7aa8fb08f51171dff014e82b3570bcf48c6`, five languages, seeds 1–10, decade balancing, one sentence per record, four shared controls, and 38 candidates per draw. No AI review or feedback was applied.
+
+| Method | Mean pair cosine ↓ | Mean reference coverage ↑ | Mean candidates without cue |
+|---|---:|---:|---:|
+| Seeded random | 0.275 | 0.527 | 34.36 |
+| Keyword quotas | 0.283 | 0.518 | 0 |
+| Hybrid retrieval | 0.376 | 0.506 | 4.80 |
+| Hybrid + MMR | 0.300 | 0.499 | 3.40 |
+| Semantic coverage | 0.282 | 0.559 | 33.52 |
+| Relevance DPP | 0.228 | 0.475 | 5.56 |
+
+Each cell averages 50 language–seed combinations. Pair cosine measures similarity among candidates. Reference coverage measures the mean maximum positive cosine between a reference and any of the 38 candidates. Within each language and seed, sort pool IDs by SHA-256, exclude all control and candidate IDs from all six draws, then take the first 256 remaining IDs as common references. These references can include unselected anchors. This diagnostic uses the same embeddings and pools as selection and cannot establish generalization.
+
+Seeds are repeated draws from a fixed index. In German, Italian, Polish and Turkish, Relevance DPP returned the same set of 38 candidates across all ten seeds. English yielded 48 distinct candidates. Semantic coverage yielded 276–349 distinct candidates per language. The seed changes the reference sample for coverage, whereas DPP uses the seed for control selection and tie resolution. Do not count ten runs as ten independent batches.
+
+For the annotation study, pool and deduplicate nominations, conceal method and scores, and assign language-qualified reviewers. Compare verified relevance per hour, distinct group references, implicit references and disagreement at equal annotation budgets. Report by language and time period. Keep a separate probability sample to estimate prevalence.
 
 ## Compare retrieval methods
 

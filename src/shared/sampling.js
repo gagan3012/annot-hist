@@ -207,7 +207,7 @@ function samplePpc(pool, options, index=null) {
   if (options.method==='random') {
     const byId=new Map([...hits].map(([row,matches])=>[row.id,matches]));
     for(const row of result) if(row.group==='random') row.matches=byId.get(row.id)||{};
-  } else if (limit && options.method==='hybrid') {
+  } else if (limit && ['hybrid','coverage','dpp'].includes(options.method)) {
     if (!index || index.meta.language!==language) throw Error('Build the local semantic index for this language first.');
     const retrieve=typeof module==='undefined'?hybridCandidates:require('./hybrid.js').hybridCandidates;
     semanticIndex=retrieve({rows,hits,full,options,index,add});
