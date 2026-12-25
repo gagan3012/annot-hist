@@ -79,37 +79,33 @@ function samplingWorkspace() {
     plain:'Ranks candidates by MiniLM cosine similarity and a capped bonus for lexical category matches.',
     hybrid:'Combines lexical matching and MiniLM cosine similarity with Maximal Marginal Relevance (MMR) reranking.'
   };
+  // A single hypothetical stratum keeps the effect of each sampling rule visible.
   const methodDiagram=key=>{
-    const label=(x,y,text)=>`<text x="${x}" y="${y}" text-anchor="middle" dy=".35em">${text}</text>`;
-    const box=(x,y,w,line,sub='')=>`<g><rect x="${x}" y="${y}" width="${w}" height="${sub?40:28}" rx="7"/>${label(x+w/2,y+(sub?12:14),line)}${sub?label(x+w/2,y+27,sub):''}</g>`;
-    const arrow=(x,y)=>`<path d="M${x} ${y}h16m-5 -5l5 5 -5 5"/>`;
-    let graphic,caption;
-    if(key==='random'){
-      graphic=label(30,11,'Pool')+label(113,11,'Seeded shuffle')+label(246,11,'Draw once');
-      [2,0,3,1].forEach((to,i)=>{
-        const y=32+i*20,end=32+to*20;
-        graphic+=`<path d="M44 ${y} C100 ${y} 120 ${end} 178 ${end}"/><circle cx="30" cy="${y}" r="9"/><circle cx="188" cy="${end}" r="9"/>`+label(30,y,i+1)+label(188,end,i+1);
-      });
-      graphic+=arrow(204,62)+box(224,42,74,'No','repeats');
-      caption='The seed fixes the shuffle. With strata enabled, take turns across groups such as decades, skipping sentences already drawn.';
-    }else if(key==='baseline'){
-      graphic=box(2,35,72,'Match','keywords')+
-        '<path d="M74 55H86V21H100M86 55V89H100M196 21H210V89H196"/>'+
-        box(100,7,96,'Category A')+box(100,75,96,'Category B')+
-        label(148,55,'Split slots')+arrow(210,55)+box(230,35,68,'Fill','quotas');
-      caption='Divide slots across enabled categories. Draw matching sentences for each, then fill unused slots from other matches.';
-    }else if(key==='plain'){
-      graphic=box(2,6,116,'MiniLM cosine','× 0.80')+box(2,64,116,'Keyword bonus','up to 0.20')+
-        '<path d="M118 26H137V84H118"/><circle cx="137" cy="55" r="12"/>'+label(137,55,'+')+
-        arrow(149,55)+box(169,35,72,'Relevance','score')+arrow(243,55)+box(263,41,36,'Pick');
-      caption='Add the best query similarity, weighted by 0.8, to the keyword bonus. Pick the highest eligible score within each stratum.';
-    }else{
-      graphic=box(2,3,102,'Relevance')+box(2,49,102,'Similarity','to prior picks')+
-        '<path d="M104 17H113V69H104"/>'+arrow(113,42)+box(133,22,84,'Weighted','difference')+arrow(218,42)+box(238,22,60,'Pick','best')+
-        '<path d="M268 62V98H53V90m-4 4 4 -4 4 4"/>'+label(186,85,'Update and repeat');
-      caption='Start with hybrid relevance. After each pick, penalize candidates similar to any prior pick. Higher diversity gives this penalty more weight.';
-    }
-    return `<figure class="method-diagram"><svg viewBox="0 0 300 110" role="img" aria-label="How ${names[key]} works">${graphic}</svg><figcaption>${caption}</figcaption></figure>`;
+    const examples=['Rent is rising.','Rents are going up.','Heating costs more.','Parliament meets today.'];
+    const tile=(letter,picked=false)=>`<b class="draw-tile${picked?' draw-chosen':''}">${letter}</b>`;
+    const strip=(letters,count=0)=>`<span class="draw-strip">${[...letters].map((letter,i)=>tile(letter,i<count)).join('')}</span>`;
+    const [picks,first,visual,second,reason]={
+      random:['DB','Shuffle all four sentences',strip('ABCD')+' → '+strip('DBAC',2),
+        'Take the first two','D can be picked even though it says nothing about costs. The same seed repeats the shuffle.'],
+      baseline:['AC','Give each topic one slot',
+        `<span class="draw-line">Rent ${strip('AB')} → ${tile('A',true)}</span><span class="draw-line">Heating ${strip('C')} → ${tile('C',true)}</span>`,
+        'Draw one match per topic','A fills the rent slot, so B sits out. C is the only heating match. D matches neither topic.'],
+      plain:['AB','Rank by relevance to “rising housing costs”',
+        strip('ABCD',2)+'<small>Closest match → weakest match</small>',
+        'Take the two highest scores','The score combines meaning and keyword matches. A and B both match closely, even though they say the same thing.'],
+      hybrid:['AC','Start with the closest match',
+        `<span class="draw-line">By relevance ${strip('ABCD',1)}</span><span class="draw-line">After picking A ${strip('CBD',1)}</span>`,
+        'Reduce repetition and rank again','B repeats A, so its score drops. C still relates to housing costs and adds a different expense. Repeat after each pick.']
+    }[key];
+    return `<figure class="method-diagram">
+      <figcaption>How it works · Pick 2 of 4 <small>Example topic · Rising housing costs</small></figcaption>
+      <ol class="draw-pool">${examples.map((sentence,i)=>{
+        const letter='ABCD'[i],rank=picks.indexOf(letter);
+        return `<li>${tile(letter,rank>=0)}<span>${sentence}</span>${rank>=0?`<strong>Pick ${rank+1}</strong>`:''}</li>`;
+      }).join('')}</ol>
+      <ol class="draw-steps"><li><strong>${first}</strong><span class="draw-path">${visual}</span></li>
+      <li><strong>${second}</strong><span>${reason}</span></li></ol>
+    </figure>`;
   };
   const methodGuide=()=>`<div class="method-guide">${Object.entries(names).map(([key,name])=>`<div><strong>${name}</strong>${methodDiagram(key)}${descriptions[key]} ${({
     random:'With stratification enabled, the sampler cycles through nonempty strata. Record and speaker caps constrain eligibility. Retain the original draw for a random baseline.',
