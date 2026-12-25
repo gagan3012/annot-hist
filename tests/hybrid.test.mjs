@@ -85,3 +85,19 @@ test('expanded pool packages aligned vectors and rejects a stale index',async t=
   await writeFile(join(root,'ppc-en.json'),payload+' ');
   assert.throws(()=>pack(root,'en',true),/Invalid PPC snapshot/);
 });
+
+test('overlap uses distinct sentence IDs, including empty draws',()=>{
+  const matrix=hybrid.ppcOverlap([{ids:['a','a','b']},{ids:['b','c']},{ids:[]}]);
+  assert.deepEqual(matrix[0][1],{shared:1,union:3});
+  assert.deepEqual(matrix[1][0],matrix[0][1]);
+  assert.equal(matrix[0][0].shared,2);
+  assert.equal(matrix[2][2].union,0);
+});
+test('semantic distribution counts each pair once and detects missing vectors',()=>{
+  const rows=['a','b','c'].map(id=>({id}));
+  const vectors=new Map([['a',[1,0]],['b',[1,0]],['c',[-1,0]]]);
+  assert.deepEqual(hybrid.ppcSimilarity(rows,vectors),{bins:[2,0,0,0,1],count:3,closest:{score:1,i:1,j:0}});
+  assert.equal(hybrid.ppcSimilarity(rows.slice(0,1),vectors).closest,null);
+  vectors.delete('b');
+  assert.equal(hybrid.ppcSimilarity(rows,vectors),null);
+});

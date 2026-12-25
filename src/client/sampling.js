@@ -118,6 +118,7 @@ function samplingWorkspace() {
     plain:'The base score is 0.8 × maximum cosine similarity to an enabled query plus 0.11 per matched category, capped at 0.20 for the lexical component.',
     hybrid:'At each iteration, MMR penalizes the maximum positive cosine similarity to previously selected candidates. A diversity weight of zero reproduces the hybrid ranking.'
   })[key]}</div>`).join('')}</div><p>Controls are drawn first and shared across methods. Candidates are the sentences you can choose from. Any of them may contain bias.</p>`;
+  const tip=(id,text)=>`<span class="sample-tip"><button type="button" aria-label="About ${id}" aria-describedby="tip-${id}">?</button><span role="tooltip" id="tip-${id}">${text}</span></span>`;
   const countLabel = (n, noun)=>n+' '+noun+(n===1?'':'s');
   const german = JSON.parse($('pilot-pool')?.textContent || '[]');
   let pool = german.pool || german;
@@ -135,12 +136,15 @@ function samplingWorkspace() {
   dialog('Selection and sampling', `<div id="sampler">
     <div id="index-load" role="status" hidden></div>
     <section id="sample-settings">
-    <div class="sampling-overview"><div class="sampling-inputs">
-    <div class="sample-config main-choice"><label class="source-choice">Corpus language<select id="sample-lang">${Object.entries(ppcProfiles).map(([key,p])=>`<option value="${key}">${p.name}</option>`).join('')}</select></label><label>Sampling method<select id="sample-method-select"><option value="hybrid">Hybrid retrieval + MMR</option><option value="plain">Hybrid lexical–semantic retrieval</option><option value="random">Seeded random sampling</option><option value="baseline">Keyword quota sampling</option></select></label></div>
-    <div class="plan-note"><span id="pool-count"></span><span id="index-status"></span></div>
-    <label class="field" id="pool-mode-label">Data pool<select id="pool-mode"><option value="indexed">Standard pool · all four methods</option><option value="expanded">Expanded pool · all four methods</option></select></label>
-    </div><div id="method-preview"></div></div>
-    <details class="method-help"><summary>Which sampling method should I use?</summary>${methodGuide()}</details>
+    <div class="design-layout"><div class="design-fields">
+    <h3>Corpus</h3><div class="sample-config main-choice">
+    <label>Language<select id="sample-lang">${Object.entries(ppcProfiles).map(([key,p])=>`<option value="${key}">${p.name}</option>`).join('')}</select></label>
+    <label id="pool-mode-label">Data pool<select id="pool-mode"><option value="indexed">Standard pool</option><option value="expanded">Expanded pool</option></select></label></div>
+    <select hidden aria-label="Sampling method" id="sample-method-select">${['hybrid','plain','random','baseline'].map(k=>`<option value="${k}">${names[k]}</option>`).join('')}</select>
+    <h3>Sampling method ${tip("method","Choose a starting draw. You can compare other available methods on the same pool and seed before confirming.")}</h3>
+    <div class="method-options" role="group" aria-label="Sampling method">${Object.entries(names).map(([k,title])=>`<button type="button" data-method="${k}" aria-pressed="false">
+    <strong>${title}</strong><span class="mini-flow" aria-hidden="true">${methodDiagram(k).match(/<svg[\s\S]+?<\/svg>/)[0]}</span><span>${descriptions[k]}</span></button>`).join('')}</div>
+    <h3>Assignment ${tip("assignment","The assignment size includes random controls. Draw extra candidates to give yourself more options during selection.")}</h3>
     <div class="assignment-plan">
         <div class="sample-config">
       <label>Assignment size<input id="sample-size" type="number" min="1" max="500" value="10" required></label>
@@ -156,6 +160,11 @@ function samplingWorkspace() {
     </details>
     </div>
     <label class="review-choice"><input type="checkbox" id="sample-llm"><span><strong>Require AI review before assignment</strong><small id="review-help"></small></span></label>
+    </div>
+    <aside class="design-preview"><h3>Live preview</h3><p class="hint" id="pool-count"></p>
+    <div id="preview-stats"></div><div id="preview-mix"></div><div id="method-preview"></div><div id="preview-distribution"></div></aside></div>
+    <details class="method-help"><summary>Compare all four methods and formulas</summary>${methodGuide()}</details>
+    <h3>Advanced settings</h3>
     <details class="setup-option" id="sample-filters"><summary>Source &amp; limits <small id="filter-summary"></small></summary>
       <div class="sample-config" id="corpus-filters"><label>Country<select id="sample-country"></select></label><label>Document type<select id="sample-doc_type"></select></label><label>Unit<select id="sample-granularity"></select></label></div>
     <div class="sample-config">
@@ -226,8 +235,8 @@ function samplingWorkspace() {
     </details>
     </section>
     <section id="sample-results" hidden>
-    <div class="review-top"><strong id="draw-count" role="status"></strong><button type="button" id="edit-draw" class="outline small">Edit settings</button></div>
-    <div id="review-nav"><button type="button" data-section="compare">Compare methods</button><button type="button" data-section="charts">Charts</button><button type="button" data-section="list">Selection</button><button type="button" data-section="tools">Review tools</button></div>
+    <div class="review-top"><strong id="draw-count" role="status"></strong>
+    <div id="review-nav"><button type="button" data-section="charts">Charts</button><button type="button" data-section="tools">Review tools</button></div></div>
     <section id="sample-charts" hidden></section>
     <section id="method-compare" hidden></section>
     <section id="review-tools" hidden>
@@ -257,16 +266,19 @@ function samplingWorkspace() {
     </section>
     <button type="button" class="quiet" id="sample-audit">Download audit JSON</button></section>
     <section id="review-list" hidden>
-    <label class="field">Assignment passage name<input id="sample-name" maxlength="100" value="PPC · Group references and bias"></label>
     <div class="object-tabs"><select aria-label="Show samples" id="sample-view"><option value="all">All samples</option><option value="random">Random candidates</option><option value="chosen">Selected</option><option value="control">Controls</option>${Object.entries(ppcThemes).map(([key,label])=>`<option value="${key}">${label}</option>`).join('')}<option value="excluded">Unselected</option></select>
     <button type="button" id="clear-candidates" class="outline small">Clear candidates</button><button type="button" id="restore-picks" class="outline small">Restore automatic picks</button></div>
     <div id="sample-list"></div>
+    </section><section id="confirm-draw" hidden><div id="confirm-summary"></div>
+    <label class="field">Assignment passage name<input id="sample-name" maxlength="100" value="PPC · Group references and bias"></label>
     <label class="check-field"><input id="sample-schema" type="checkbox" checked> Include the five implicit reference and bias categories in the active schema for new assignments</label>
     <p class="hint">The new passage mixes controls and selected targets. Save the audit for the original order, retrieval cues, scores and overrides. These are withheld from annotators.</p></section></section><div id="sample-error" role="alert"></div></div>`,
-    'Review samples →',()=>{
-      if (!$('sample-settings').hidden) {draw();return false;}
+    'Compare methods →',()=>{
+      if (!$('sample-settings').hidden) {navigate('compare');return false;}
+      if(section==='compare'||section==='charts'&&comparison){navigate('list');return false;}
       if(mustReview()&&!review){showSection('tools');$('model-panel').scrollIntoView({block:'nearest'});return false;}
-      if (!$('sample-name').value.trim()) {showSection('list');$('sample-name').focus();return fail('Enter an assignment passage name.');}
+      if(section!=='confirm'){navigate('confirm');return false;}
+      if (!$('sample-name').value.trim()) {$('sample-name').focus();return fail('Enter an assignment passage name.');}
       if (!batch || !selected.size) return fail('Draw a batch and select at least one sentence.');
       if (mustReview() && (!review || [...extras.values()].some(row=>!row.rating)))
         return fail('Complete AI review before adding these sentences.');
@@ -291,6 +303,13 @@ function samplingWorkspace() {
       selectPassage(id);
       assignmentStatus('Selected PPC passage ready. Create an assignment to share it.');
     });
+  const root = $('sampler');
+  root.addEventListener('keydown',e=>{
+    if(e.key==='Escape'&&e.target.closest('.sample-tip')){
+      e.preventDefault();
+      e.target.blur();
+    }
+  });
   const fail = message=>{ $('sample-error').textContent = message; return false; };
   const number = key=>Number($('sample-'+key).value);
   const saveJson = (data,name)=>downloadFile(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}),name);
@@ -364,13 +383,17 @@ function samplingWorkspace() {
   const allRows=()=>[...ranked,...extras.values()];
   let dimension='source';
   const dimensions={source:'Source',doc_type:'Document type',country:'Country',decade:'Decade',party:'Party',speaker:'Speaker',cue:'Search cues'};
+  function partyLabel(row){
+    const party=row.party?.trim();
+    return !party||/^(?:N\/?A|unknown|null)$/i.test(party)?'Unknown':party;
+  }
   function coverage(chosen){
     const {rows}=eligiblePpc(pool,batch.options);
     const patterns=Object.entries(cuePatterns(language,batch.options.terms));
     const groups=new Map();
     function add(row,selectedRow){
       const keys=dimension==='cue'?patterns.filter(([,pattern])=>pattern.test(batch.options.terms?row.text.normalize('NFC').toLocaleLowerCase(language):row.text)).map(([key])=>ppcThemes[key]):
-        [dimension==='decade'?row.date.slice(0,3)+'0s':row[dimension]||'Unknown'];
+        [dimension==='decade'?row.date.slice(0,3)+'0s':dimension==='party'?partyLabel(row):row[dimension]||'Unknown'];
       if(!keys.length) keys.push('No matching cue');
       for(const key of keys){
         if(!groups.has(key)) groups.set(key,{key,count:0,picks:[]});
@@ -393,6 +416,46 @@ function samplingWorkspace() {
         ${picks.map(r=>`<p lang="${language}"><small>${h(r.date)} · ${r.group==='control'?'Control':'Candidate'}</small><br>${h(r.text)}</p>`).join('')||'<p>No selected sentence in this group.</p>'}</details>`).join('')}</div></section>`;
   }
   $('sample-charts').onchange=e=>{if(e.target.id==='coverage-field'){dimension=e.target.value;renderCharts();}};
+  function breakdownCharts(chosen){
+    const {rows}=eligiblePpc(pool,batch.options);
+    return ['decade','party'].map(key=>{
+      const groups=new Map();
+      for(const [index,items] of [rows,chosen].entries())for(const r of items){
+        const name=key==='decade'?r.date.slice(0,3)+'0s':partyLabel(r);
+        if(!groups.has(name))groups.set(name,[name,0,0]);
+        groups.get(name)[index+1]++;
+      }
+      const counts=[...groups.values()].sort((a,b)=>key==='party'?b[1]-a[1]:a[0].localeCompare(b[0]));
+      return `<section><h3>${key==='party'?'Party representation':'Temporal distribution'}</h3>
+        <p class="hint">${key==='party'?'Missing affiliations and NA entries are grouped as unknown.':'Compare the selected share with each decade’s share of the eligible pool.'}</p>
+        ${shareBars(counts,rows.length,chosen.length,'Selected')}</section>`;
+    }).join('');
+  }
+  function overlapChart(keys){
+    if(!keys.length)return '';
+    const matrix=ppcOverlap(keys.map(k=>comparison.methods[k]));
+    const short={baseline:'Keyword',plain:'Hybrid',hybrid:'MMR',random:'Random'};
+    return `<section><h3>Method overlap</h3><p class="hint">Shared candidates ÷ all distinct candidates in each pair of draws. Stronger shading indicates greater overlap. Controls excluded.</p>
+      <div class="draw-table"><table class="overlap-matrix"><thead><tr><th>Draw</th>${keys.map(k=>`<th scope="col">${short[k]}</th>`).join('')}</tr></thead>
+      <tbody>${matrix.map((line,i)=>`<tr><th scope="row">${short[keys[i]]}</th>${line.map(({shared,union})=>`<td style="--strength:${union?Math.round(32*shared/union):0}%">${union?Math.round(100*shared/union)+'%':'—'}<small>${shared} / ${union}</small></td>`).join('')}</tr>`).join('')}</tbody></table></div></section>`;
+  }
+  function diversityChart(chosen){
+    const stats=indexes[language]&&ppcSimilarity(chosen,getIndex().vectors);
+    if(!stats?.count)return '<section><h3>Semantic diversity</h3><p>'+(!stats?'This pool has no matching embeddings.':'Select two or more sentences to compare meaning.')+'</p></section>';
+    const {bins,count,closest}=stats;
+    const ranges=['Below 0.2','0.2 – <0.4','0.4 – <0.6','0.6 – <0.8','0.8 – 1.0'];
+    return `<section><h3>Semantic diversity</h3>
+      <p class="hint">MiniLM cosine similarity for ${count.toLocaleString()} selected sentence pairs, including controls. Higher scores suggest more similar content.</p>
+      <div class="similarity-hist">${bins.map((n,i)=>`<div><span>${ranges[i]}</span><span class="chart-track"><i style="width:${100*n/Math.max(...bins)}%"></i></span><b>${n.toLocaleString()}</b></div>`).join('')}</div>
+      <details><summary>Closest pair · ${closest.score.toFixed(3)}</summary>${[closest.i,closest.j].map(i=>`<p lang="${language}">${h(chosen[i].text)}</p>`).join('')}</details></section>`;
+  }
+  function rationale(k,row){
+    const r=row.retrieval;
+    if(k==='random')return 'Seeded draw · No relevance score';
+    const hits=Object.values(row.matches||{}).map(t=>'“'+h(t)+'”').join(', ');
+    if(!r)return h(ppcThemes[row.group]||row.group)+(hits?' · '+hits:'');
+    return `<strong>${r.acquisition==='uncertainty'?'Uncertainty':k==='hybrid'?'MMR':'Relevance'} ${r.score.toFixed(3)}</strong> · ${h(ppcThemes[r.topic]||r.topic)} · Cosine ${r.semantic.toFixed(2)}${k==='hybrid'?' · Prior similarity '+r.similarity.toFixed(2):''}${hits?' · '+hits:''}`;
+  }
   function renderCharts(){
     const chosen=allRows().filter(r=>selected.has(r.id));
     const fmt=n=>n.toLocaleString();
@@ -408,7 +471,8 @@ function samplingWorkspace() {
       <p class="hint">${frame?'The first stage targets '+fmt(frame.budget)+' sentences across '+frame.shards+' files. File quotas and shortages affect the actual count. ':''}${fmt(pool.length-batch.matched)} excluded by filters · ${fmt(batch.matched-batch.eligible)} duplicates removed.</p>
       <div class="chart-panels">${coverage(chosen)}<section><h3>Where do the sentences go?</h3>
       <p class="hint">Source → sampling role → final choice. Each flow is proportional to its sentence count in the current draw, including manual additions.</p>
-      ${sampleFlow(allRows(),selected)}</section></div>
+      ${sampleFlow(allRows(),selected)}</section>
+      ${overlapChart(methods)}${diversityChart(chosen)}${breakdownCharts(chosen)}</div>
       ${methods.length?`<section class="method-yield"><h3>What did each method contribute?</h3><div class="draw-table"><table><thead><tr><th>Method</th><th>Drawn</th><th>Unique</th><th>No cue</th><th>Selected</th><th>Relevant / judged</th></tr></thead><tbody>
       ${methods.map(k=>{
         const m=comparison.methods[k], judged=m.ids.filter(id=>[0,1].includes(reviewed.get(id)));
@@ -427,17 +491,26 @@ function samplingWorkspace() {
       btn.hidden=btn.dataset.section==='compare'&&!comparison;
       btn.setAttribute('aria-pressed',btn.dataset.section===section);
     }
-    $('review-nav').querySelector('[data-section=list]').textContent='Selection ('+selected.size+')';
-    $('review-nav').querySelector('[data-section=tools]').textContent=mustReview()&&!review?'AI review required':'Review tools';
-  }
-  $('review-nav').onclick=e=>{
-    if(!e.target.dataset.section) return;
-    if(e.target.dataset.section==='list'){
-      view=$('sample-view').value='chosen';
-      renderRows();
+    const confirm=section==='confirm', pending=mustReview()&&!review;
+    $('confirm-draw').hidden=!confirm;
+    if(confirm){
+      const picks=allRows().filter(r=>selected.has(r.id));
+      const controls=picks.filter(r=>r.group==='control').length;
+      $('confirm-summary').innerHTML=`<h3>Confirm assignment material</h3>
+        <p>${ppcProfiles[language].name} · ${keep()?names[method()]:'Controls only'}${extras.size?' · Mixed draw':''} · ${review?'AI reviewed':pending?'AI review required':'Manual selection'}</p>
+        <p><strong>${picks.length} of ${number('size')} requested</strong> · ${controls} controls · ${picks.length-controls} candidates</p>
+        ${controls!==number('controls')||picks.length!==number('size')?'<p class="review-notice">The selection differs from the configured counts. Check the mix before adding it.</p>':''}
+        <details><summary>Inspect selected sentences (${picks.length})</summary><ol>${picks.map(r=>`<li lang="${language}">${h(r.text)}</li>`).join('')}</ol></details>`;
     }
-    showSection(e.target.dataset.section);
-  };
+    const stage=confirm?3:section==='list'||section==='tools'||!comparison?2:1;
+    stepState(stage);
+    submit.disabled=confirm&&!pending&&!selected.size;
+    submit.textContent=pending&&section!=='compare'?'Open AI review':confirm?'Add '+selected.size+' to Setup →':stage===1?'Select samples →':'Confirm selection →';
+    $('modal-title').textContent=confirm?'Confirm selection':section==='charts'?'Sampling charts':section==='tools'?'Review tools':stage===1?'Compare methods':'Select samples';
+    if(pending&&section==='tools')submit.textContent='Go to required AI review ↓';
+    $('review-nav').querySelector('[data-section=tools]').innerHTML=icon('M3 6h5m4 0h5M3 14h9m4 0h1M8 4h4v4H8zM12 12h4v4h-4z')+(pending?'AI review required':'AI review & tools');
+  }
+  $('review-nav').onclick=e=>{if(e.target.dataset.section)navigate(e.target.dataset.section);};
   function compare() {
     const panel=$('method-compare');
     showSection(section);
@@ -471,7 +544,7 @@ function samplingWorkspace() {
       <p>Use a draw to switch drafts. Each keeps its own picks until the design changes, you start another round or close the window. Add individual sentences from any column to the current draft. When AI review is required, review each source draw first.</p>
       <div class="draw-table"><table><thead><tr><th>Method</th><th>No matching term</th><th>Dates</th><th>Named speakers</th></tr></thead><tbody>${keys.map(k=>`<tr><td>${names[k]}</td><td>${methods[k].withoutCue}</td><td>${methods[k].dates}</td><td>${methods[k].speakers}</td></tr>`).join('')}</tbody></table></div></details>
       </div>
-      ${mustReview()&&!review?'<div class="review-notice">To select candidates, complete AI review or use Edit settings to switch to manual selection.</div>':''}
+      ${mustReview()&&!review?'<div class="review-notice">To select candidates, complete AI review or use Configure to switch to manual selection.</div>':''}
       <div class="method-grid" style="--columns:${visible.length}">${visible.map((k,i)=>{
         const item=lists[k][page], row=item?.row, stats=methods[k];
         const source=k===active?{review,ranked}:drafts[k];
@@ -479,7 +552,7 @@ function samplingWorkspace() {
         const rating=row&&source?.ranked.find(r=>r.id===row.id);
         const picked=row&&selected.has(row.id);
         const locked=mustReview()&&(!review||(!inActive&&!source?.review&&!picked));
-        return `<article class="method-card" data-active="${k===active}">
+        return `<article class="method-card" data-kind="${k}" data-active="${k===active}">
           ${narrow?`<select aria-label="Method in column ${i+1}" data-pair="${i}">${options(k)}</select>`:`<strong>${names[k]}</strong>`}
           <div class="method-description">${descriptions[k]}</div>
           <small>${stats.ids.length} found · ${stats.ids.filter(id=>membership.get(id).length===1).length} unique</small>
@@ -487,13 +560,14 @@ function samplingWorkspace() {
           ${row?`<div class="pick-meta"><small>#${item.rank} · ${h(row.date)}</small>
           <button type="button" class="pick-button" data-add="${k}" data-row="${h(row.id)}" aria-pressed="${picked}" ${locked?'disabled':''}>${picked?'✓ Selected':locked?'Needs review':'+ Select'}</button></div>
           <p lang="${language}">${h(row.text)}</p>
-          <small>${membership.get(row.id).length===1?'Unique pick':'Also in '+membership.get(row.id).filter(id=>id!==k).map(id=>names[id]).join(', ')}${rating?.rating?' · AI '+rating.score+'/12':''}</small>
+          <div class="pick-reason">${rationale(k,row)}</div>
+          <small class="membership" data-unique="${membership.get(row.id).length===1}">${membership.get(row.id).length===1?'Unique pick':'Also in '+membership.get(row.id).filter(id=>id!==k).map(id=>names[id]).join(', ')}${rating?.rating?' · AI '+rating.score+'/12':''}</small>
           <details><summary>Context &amp; source</summary><p lang="${language}">${h(row.before||'')} <b>${h(row.text)}</b> ${h(row.after||'')}</p><small>${h(row.source||'')} · ${h(row.speaker||'')} · ${h(sampleOrigin(row))} · ${h(row.id)}</small></details>`:'<p>No candidate at this position.</p>'}
         </article>`;
       }).join('')}</div>`;
   }
   const screenQuery=window.matchMedia('(max-width:1050px)');
-  const resizeCompare=()=>{if(batch&&comparison&&$('sampler')?.isConnected) compare();};
+  const resizeCompare=()=>{if($('sample-settings')?.hidden&&batch&&comparison&&$('sampler')?.isConnected) compare();};
   screenQuery.addEventListener('change',resizeCompare);
   $('modal').addEventListener('close',()=>screenQuery.removeEventListener('change',resizeCompare),{once:true});
   $('method-compare').onchange=e=>{
@@ -598,9 +672,39 @@ function samplingWorkspace() {
       ...batch,comparison,review,manualAdditions:[...extras.values()],learning:batch.semanticIndex?{history,labels}:undefined,keep:keep(),requestedSize:number('size'),name:$('sample-name').value.trim(),selected:[...selected],automatic:ranked.filter(r=>r.chosen || r.group==='control').map(r=>r.id)};
   }
   const submit = $('modal').querySelector('[type=submit]');
-  const step=document.createElement('span');
-  step.className='sample-step';
-  submit.before(step);
+  const icon=path=>`<svg aria-hidden="true" width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="${path}"/></svg>`;
+  $('review-nav').querySelector('[data-section=charts]').insertAdjacentHTML('afterbegin',icon('M3 3v14h14 M7 13V9m4 4V4m4 9V7'));
+  const steps=document.createElement('div');
+  steps.id='sampling-steps';
+  steps.setAttribute('role','group');
+  steps.setAttribute('aria-label','Sampling steps');
+  steps.innerHTML=['Configure','Compare','Select','Confirm'].map((title,i)=>`<button type="button" ${i?'data-section="'+['','compare','list','confirm'][i]+'"':'id="edit-draw"'} disabled><b>${i+1}</b>${title}</button>`).join('');
+  $('modal-title').parentElement.append(steps);
+  function stepState(current){
+    for(const [i,button] of [...steps.children].entries()){
+      button.disabled=current===0 ? i===0||submit.disabled||$('sample-settings').inert||(!batch&&i>1)||(i===1&&!keep()) : i===1&&!comparison;
+      if(i===current)button.setAttribute('aria-current','step');else button.removeAttribute('aria-current');
+      button.classList.toggle('passed',i<current);
+    }
+  }
+  function navigate(next){
+    if(!$('sample-settings').hidden){
+      if(!root.closest('form').reportValidity()) return;
+      draw();
+      if(!$('sample-settings').hidden)return;
+    }
+    if(next==='list') {
+      view=$('sample-view').value=selected.size?'chosen':'all';
+      section='list';
+      renderRows();
+    }else showSection(next);
+    $('modal').scrollTop=0;
+    queueMicrotask(persist);
+  }
+  steps.onclick=e=>{
+    const next=e.target.closest('button')?.dataset.section;
+    if(next)navigate(next);
+  };
   const counter=document.createElement('button');
   counter.type='button';
   counter.className='outline small';
@@ -608,22 +712,21 @@ function samplingWorkspace() {
   counter.setAttribute('aria-controls','review-list');
   counter.setAttribute('aria-live','polite');
   counter.onclick=()=>{
-    $('review-nav').querySelector('[data-section=list]').click();
+    navigate('list');
     $('sample-list').scrollTop=0;
     $('modal').scrollTop=0;
-    $('sample-name').focus({preventScroll:true});
+    $('sample-view').focus({preventScroll:true});
   };
   submit.before(counter);
   const keep = ()=>number('size')-number('controls');
   function settingsStep(editing) {
-    step.textContent='Step 1 of 2';
-    step.hidden=!editing;
+    if(editing)stepState(0);
     counter.hidden=editing;
     $('sample-settings').hidden = !editing;
     $('sample-name').disabled=editing;
     $('sample-results').hidden = editing;
     $('modal-title').textContent = editing ? 'Set up sample' : 'Review selection';
-    submit.textContent = editing ? 'Review samples →' : 'Add selection to Setup';
+    submit.textContent = editing ? keep()?'Compare methods →':'Select samples →' : 'Add selection to Setup';
     $('modal').scrollTop = 0;
     fail('');
     if (editing) updatePlan();
@@ -633,14 +736,42 @@ function samplingWorkspace() {
     const filters=Object.fromEntries(['country','doc_type','granularity'].map(key=>[key,$('sample-'+key).value]));
     return {language,terms,...filters,method:isHybrid()?'hybrid':method()==='random'?'random':'baseline',diversity:method()==='plain'?0:number('diversity'),requireReview:mustReview(),round:history.length+1,feedback:{...feedback},excluded:[...excluded],strata:$('sample-strata').value,house:$('sample-house').value,source:$('sample-source').value,perSpeaker:number('speaker'),from:number('from'),to:number('to'),party:$('sample-party').value,seed:number('seed'),controls:number('controls'),limit:keep() ? number('limit') : 0,perSpeech:number('cap')};
   }
+  function previewStats(draw){
+    const stats=$('preview-stats'), distribution=$('preview-distribution');
+    stats.replaceChildren();distribution.replaceChildren();
+    $('preview-mix').replaceChildren();
+    if(!draw) return;
+    const counts=Object.entries(draw.decades).map(([y,d])=>[y,d.eligible,0]);
+    const bins=new Map(counts.map(d=>[d[0],d]));
+    for(const r of draw.rows) bins.get(String(Math.floor(Number(r.date.slice(0,4))/10)*10))[2]++;
+    stats.innerHTML=[[draw.eligible,'Eligible'],[draw.rows.length,'Drawn'],[draw.rows.filter(r=>r.group==='control').length,'Controls']].map(([n,t])=>`<span><strong>${n.toLocaleString()}</strong>${t}</span>`).join('');
+    const available=draw.rows.filter(r=>r.group!=='control').length;
+    const controls=draw.rows.length-available;
+    $('preview-mix').innerHTML='<strong>Planned assignment · '+number('size')+'</strong><br>'+controls+' controls + '+Math.min(keep(),available)+' of '+available+' candidates available';
+    distribution.innerHTML=`<h4>Draw by decade</h4><p class="hint">Share of sentences before manual selection or AI review</p>${shareBars(counts,draw.eligible,draw.rows.length,'Drawn','s')}`;
+  }
+  function shareBars(counts,total,picked,label,suffix=''){
+    const scale=Math.max(.001,...counts.map(([,a,b])=>Math.max(a/(total||1),b/(picked||1))));
+    const pct=(n,d)=>d?(100*n/d).toFixed(1)+'%':'—';
+    return `<div class="chart-key"><span>Eligible</span><span>${label}</span></div><div class="share-bars">${counts.map(([key,a,b])=>`<div title="${a} eligible · ${b} ${label.toLowerCase()}"><span>${h(key)}${suffix}</span><span class="bar-pair"><i style="width:${100*a/(total||1)/scale}%"></i><i style="width:${100*b/(picked||1)/scale}%"></i></span><span>${pct(a,total)} → ${pct(b,picked)}</span></div>`).join('')}</div>`;
+  }
+  for(const button of root.querySelectorAll('[data-method]')) button.onclick=()=>{
+    $('sample-method-select').value=button.dataset.method;
+    updatePlan();
+  };
   function updatePlan() {
     $('sample-strategy').parentElement.hidden=method()!=='baseline' || !keep();
     $('diversity-control').hidden=method()!=='hybrid'||!keep();
     $('query-help').hidden=!isHybrid();
     $('sample-llm').disabled=!keep();
-    $('index-status').textContent=!keep()?'Only random controls will be drawn.':descriptions[method()];
-    $('method-preview').innerHTML=keep()?methodDiagram(method()):'';
-    $('review-help').textContent=!keep()?'Controls skip review.':!mustReview()?'Select sentences manually. AI review is optional under Review tools.':
+    previewStats(null);
+    for(const button of root.querySelectorAll('[data-method]')){
+      button.disabled=!keep()||$('sample-method-select').querySelector('[value="'+button.dataset.method+'"]').disabled;
+      button.setAttribute('aria-pressed',!!keep()&&button.dataset.method===method());
+    }
+    $('method-preview').dataset.kind=method();
+    $('method-preview').innerHTML=keep()?'<h4>'+names[method()]+'</h4>'+methodDiagram(method()):'<p>Only random controls will be drawn.</p>';
+    $('review-help').textContent=!keep()?'Controls skip review.':!mustReview()?'Select sentences manually. AI review is optional under AI review & tools.':
       cloud?.reviewPpc || document.querySelector('meta[name="local-review"]')?'Run a paid OpenAI review or import ratings in the next step.':'Import ratings on the next screen, or uncheck to choose sentences yourself.';
     const fields=['country','doc_type','granularity','source','house','party'];
     const filtered=fields.filter(key=>$('sample-'+key).value);
@@ -662,11 +793,14 @@ function samplingWorkspace() {
     $('sample-plan').textContent = problem;
     $('sample-plan').classList.add('plan-warning');
     submit.disabled = Boolean(problem);
+    submit.textContent=keep()?'Compare methods →':'Select samples →';
+    stepState(0);
     $('sample-breakdown').replaceChildren();
-    if (!pool.length) {submit.disabled=true;$('sample-plan').textContent=cloud?.ppcIndex?'Retry the Supabase download above or choose another language.':'Open Corpus data to load PPC rows for this language.';return;}
+    if (!pool.length) {submit.disabled=true;stepState(0);$('sample-plan').textContent=cloud?.ppcIndex?'Retry the Supabase download above or choose another language.':'Open Corpus data to load PPC rows for this language.';return;}
     if (problem) return;
     try {
       const preview = previewDraw(drawOptions());
+      previewStats(preview);
       const targets = preview.rows.filter(r=>r.group!=='control').length;
       const actual = preview.rows.length-targets;
       const short = actual<controls || targets<limit;
@@ -676,6 +810,7 @@ function samplingWorkspace() {
       $('sample-plan').innerHTML='<strong>'+size+' sentences</strong><span>'+countLabel(controls,'random control')+(keep()?' + '+keep()+' chosen from '+countLabel(limit,'candidate'):'')+'</span>';
       if(short) $('sample-plan').insertAdjacentHTML('beforeend','<small>Available: '+actual+' controls and '+targets+' candidates. Widen the filters or lower the counts.</small>');
       submit.disabled = !preview.rows.length || (keep()>0 && !targets);
+      stepState(0);
       $('sample-breakdown').innerHTML = `<p>${preview.matched.toLocaleString()} sentences matched the filters. We removed ${preview.matched-preview.eligible} duplicates. The table shows the draw before model review.</p>
         <div class="draw-table"><table><thead><tr><th>Decade</th><th>Eligible</th><th>Controls</th><th>Candidates</th></tr></thead>
         <tbody>${Object.entries(preview.decades).map(([year,d])=>`<tr><td>${year}s</td><td>${d.eligible}</td><td>${d.control}</td><td>${Object.keys(ppcThemes).reduce((sum,key)=>sum+d[key],d.random||0)}</td></tr>`).join('')}</tbody></table></div>
@@ -683,7 +818,7 @@ function samplingWorkspace() {
         ${limit && method()!=='random'?`<p>Matches may overlap. ${preview.semanticIndex?'Hybrid search ranks the full pool. Matches and quotas describe the lexical baseline.':'Counts exclude controls and rows at their limit.'}</p>
         <div class="draw-table"><table><thead><tr><th>Category</th><th>Matches</th><th>Quota</th><th>Drawn</th></tr></thead><tbody>
         ${Object.keys(preview.quota).map(k=>`<tr><td>${ppcThemes[k]}</td><td>${preview.availability[k]}</td><td>${preview.quota[k]}</td><td>${preview.rows.filter(r=>r.group===k).length}</td></tr>`).join('')}</tbody></table></div>`:''}`;
-    } catch (e) {submit.disabled=true;$('sample-plan').textContent=e.message;}
+    } catch (e) {submit.disabled=true;stepState(0);$('sample-plan').textContent=e.message;}
   }
   let previewTimer;
   $('sample-settings').oninput = event=>{
@@ -702,8 +837,8 @@ function samplingWorkspace() {
     updatePlan();
   };
   $('edit-draw').onclick = ()=>{
-    drafts[method()]={review,ranked,selected,labels,view,extras,message:$('review-method').textContent};
-    settingsStep(true);
+    if($('sample-settings').hidden){drafts[method()]={review,ranked,selected,labels,view,extras,message:$('review-method').textContent};
+    settingsStep(true);queueMicrotask(persist);}
   };
   $('sampler').addEventListener('invalid',event=>{
     for(let el=event.target.parentElement;el;el=el.parentElement) if(el.tagName==='DETAILS') el.open=true;
@@ -762,13 +897,14 @@ function samplingWorkspace() {
       if (!mustReview()) $('review-method').textContent='Initial selection follows retrieval order. You can optionally rerank or adjust the selection manually.';
       extras=new Map();
       const saved=drafts[method()];
+      if(!saved && Object.keys(drafts).length) labels={};
       if(saved) {
         ({review,ranked,selected,labels,view,extras}=saved);
         $('sample-view').value=view;
         $('review-method').textContent=saved.message;
       }
       $('sample-list').scrollTop=0;
-      if (!total && keep()) fail('No targeted candidates matched. Edit settings to widen the search or reduce controls.');
+      if (!total && keep()) fail('No targeted candidates matched. Use Configure to widen the search or reduce controls.');
       renderRows();
     } catch(e) { fail(e.message); }
   }
@@ -777,9 +913,7 @@ function samplingWorkspace() {
     const controls = ranked.filter(r=>r.group==='control' && selected.has(r.id)).length;
     compare();
     const pending = mustReview() && !review;
-    submit.disabled = !pending && !selected.size;
-    submit.textContent = pending ? 'Open AI review' : 'Add '+selected.size+' to Setup →';
-    counter.textContent='Review '+selected.size+' / '+number('size')+' selected · '+controls+' controls + '+(selected.size-controls)+' candidates'+(extras.size?' · Mixed draw':'');
+    counter.innerHTML=icon('M2 7h16l-2 10H4zM6 7l4-5 4 5M8 11v3m4-3v3')+'Basket · '+selected.size+' / '+number('size')+' selected · '+controls+' controls + '+(selected.size-controls)+' candidates'+(extras.size?' · Mixed draw':'');
     $('sample-list').innerHTML = allRows().filter(r=>view==='all'||r.group===view||(view==='chosen'&&selected.has(r.id))||(view==='excluded'&&!selected.has(r.id))).map(r=>`
       <article><label><input type="checkbox" data-pick="${h(r.id)}" ${selected.has(r.id)?'checked':''} ${pending&&r.group!=='control'?'disabled':''}>
         <span><small>${h(r.date)} · ${h(r.party||r.speaker||r.source)} · ${h(sampleOrigin(r))} ${r.addedFrom?' · Added from '+names[r.addedFrom]:''} ${r.rating?' · '+r.score+'/12 · '+h(r.explanation):''}</small>
@@ -829,7 +963,7 @@ function samplingWorkspace() {
     try {apply(JSON.parse(await target.files[0].text()));} catch(e){fail(e.message);}
     target.value='';
   };
-  const root = $('sampler');
+
   async function run(work) {
     const form = root.closest('form');
     const controls = [...form.querySelectorAll('button,input,select')].filter(el=>!el.disabled);
@@ -942,7 +1076,7 @@ function samplingWorkspace() {
     status.hidden=false;
     status.textContent='Loading '+ppcProfiles[lang].name+' '+(expanded?'expanded pool':'semantic index')+'…';
     const settings=$('sample-settings');
-    settings.inert=true;
+    settings.inert=true;stepState(0);
     submit.disabled=true;
     try {
       const {pool:rows,index:record,frame}=expanded?

@@ -101,4 +101,29 @@ function compareDraws(baseline,hybrid) {
   const base=describe(a), alternative=describe(b);
   return {baseline:base,hybrid:alternative,overlap:alternative.ids.filter(id=>base.ids.includes(id)).length};
 }
-if(typeof module!=='undefined') module.exports={decodePpcIndex,hybridCandidates,fitRelevance,compareDraws};
+function ppcOverlap(methods) {
+  const sets=methods.map(m=>new Set(m.ids));
+  return sets.map(a=>sets.map(b=>{
+    let shared=0;
+    for(const id of a) if(b.has(id)) shared++;
+    return {shared,union:a.size+b.size-shared};
+  }));
+}
+
+// Count each unordered pair once. The first bin includes negative cosine scores.
+function ppcSimilarity(rows,vectors) {
+  const bins=[0,0,0,0,0];
+  let count=0,closest=null;
+  for(let i=0;i<rows.length;i++){
+    const x=vectors.get(rows[i].id);
+    if(!x)return null;
+    for(let j=0;j<i;j++){
+      const score=Math.min(1,Math.max(-1,vectorDot(x,vectors.get(rows[j].id))));
+      bins[Math.max(0,Math.min(4,Math.floor(score*5)))]++;
+      count++;
+      if(!closest||score>closest.score) closest={score,i,j};
+    }
+  }
+  return {bins,count,closest};
+}
+if(typeof module!=='undefined') module.exports={decodePpcIndex,hybridCandidates,fitRelevance,compareDraws,ppcOverlap,ppcSimilarity};
