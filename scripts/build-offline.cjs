@@ -21,7 +21,10 @@ const ppcCsv = JSON.stringify(read('ppc-german-sample.csv')).replace(/</g, '\\u0
 const introRoot = dirname(require.resolve('intro.js'));
 const introAsset = (path) => readFileSync(join(introRoot, path), 'utf8').replace(/^(?:\/\/|\/\*)# sourceMappingURL=.*$/gm, '');
 const introScript = `/*\n${introAsset('license.md')}\n*/\n${introAsset('minified/intro.min.js')}`;
+const matrixRoot=dirname(require.resolve('ml-matrix'));
+const researchSource=`/*\n${readFileSync(join(matrixRoot,'LICENSE'),'utf8')}\n*/\n${readFileSync(join(matrixRoot,'matrix.umd.js'),'utf8').replace(/^\/\/# sourceMappingURL=.*$/gm,'')}\n${read('src/shared/research.js')}`;
 const scripts = [introScript, `/*\n${yamlLicense}\n*/\n${yamlBrowser}`, read('src/shared/schema.js'), read('src/shared/workflow.js'), read('src/client/cycles.js'), read('src/client/wp3.js'), read('src/shared/text-import.js'), read('src/client/import-dialog.js'), read('src/shared/agreement.js'), read('src/client/evaluation.js'),
+  researchSource,
   read('src/shared/sampling.js'), read('src/shared/hybrid.js'), read('src/client/sampling.js'),
   `const guidelineSections = ${process.env.HISTOBIAS_PAGES === '1' ? 'window.histoCloud.guidelines' : (require('node:fs').existsSync(join(rootDir, 'guidelines-v1.5.json')) ? read('guidelines-v1.5.json').replace(/</g, '\\u003c') : '[]')};\nconst configuredHostedOrigin = ${JSON.stringify(hostedOrigin)};\nconst ppcSampleCsv = ${ppcCsv};\n${read('src/client/app.js')}`]
   .map((source) => `<script>\n${source}\n</script>`).join('\n');

@@ -67,7 +67,7 @@ function serve() {
       const html = fs.readFileSync('index.html','utf8').replace('<head>','<head><meta name="local-review" content="true">');
       return res.writeHead(200,{'Content-Type':'text/html;charset=utf-8'}).end(html);
     }
-    if(!['/rank','/draw'].includes(req.url)||req.method!=='POST'||req.headers.origin!==origin||req.headers['content-type']!=='application/json')
+    if(!['/rank','/draw','/sample'].includes(req.url)||req.method!=='POST'||req.headers.origin!==origin||req.headers['content-type']!=='application/json')
       return res.writeHead(403).end();
     res.setHeader('Content-Type','application/json');
     if(busy) return res.writeHead(409).end(JSON.stringify({error:'Another review is running.'}));
@@ -80,6 +80,7 @@ function serve() {
         if(body.length>1500000) throw Error('Batch too large.');
       }
       const request=JSON.parse(body);
+      if(req.url==='/sample')return res.end(JSON.stringify(await require('./research-api.cjs').sampleAsync(request)));
       res.end(JSON.stringify(req.url==='/draw'?await corpusDraw(request):await rankBatch(request)));
     } catch(e) {res.writeHead(400).end(JSON.stringify({error:e.message}));}
     finally {busy=false;}

@@ -72,11 +72,14 @@ function samplePageUrl(open){
 }
 function samplingWorkspace() {
   if(!isSetupData()) window.history.pushState(null,'',samplePageUrl(true));
-  const names={random:'Seeded random',baseline:'Keyword quotas',plain:'Hybrid retrieval',hybrid:'Hybrid + MMR',coverage:'Semantic coverage',dpp:'Relevance DPP'};
+  const names={random:'Seeded random',baseline:'Keyword quotas',plain:'Hybrid retrieval',hybrid:'Hybrid + MMR',coverage:'Semantic coverage',dpp:'Relevance DPP',ordered:'Ordered semantic diversity',adaptive:'Adaptive diversification',qmac:'QMAC'};
   const descriptions={
     random:'Samples without replacement from a seeded permutation, with optional stratification.',
     baseline:'Applies language-specific lexical patterns and allocates candidate quotas by category.',
     plain:'Ranks candidates by MiniLM cosine similarity and a capped bonus for lexical category matches.',
+    ordered:'Principled Sampler v2 selects signed PCA extremes and low infinity-norm examples.',
+    adaptive:'Vendi effective sample size determines whether hybrid retrieval needs MMR.',
+    qmac:'Quality-aware multiband characteristic function matching with hard Top-K optimization.',
     coverage:'MaxHerding adaptation. Maximizes marginal semantic coverage over a seeded reference sample.',
     dpp:'Greedy determinantal point process (DPP) selection balances hybrid relevance and set-level diversity.',
     hybrid:'Combines lexical matching and MiniLM cosine similarity with Maximal Marginal Relevance (MMR) reranking.'
@@ -106,6 +109,20 @@ function samplingWorkspace() {
         '<path d="M118 26H137V84H118"/><circle cx="137" cy="55" r="12"/>'+label(137,55,'+')+
         arrow(149,55)+box(169,35,72,'Relevance','score')+arrow(243,55)+box(263,41,36,'Pick');
       caption='A sentence scores higher when its meaning is close to a search topic. Matching keywords add a bonus. The highest score wins within each group.';
+    }else if(key==='ordered'){
+      graphic=box(2,32,75,'Center','vectors')+arrow(79,52)+box(99,32,67,'PCA','axes')+
+        '<path d="M166 52H182V16H194M182 52H194M182 52V90H194"/>'+
+        box(194,2,103,'Positive')+box(194,38,103,'Negative')+box(194,76,103,'Central');
+      caption='Find the main directions of variation. Pick examples that stand out in each direction, then examples close to the center. Each sentence can appear only once.';
+    }else if(key==='adaptive'){
+      graphic=box(2,32,74,'Hybrid','top K')+arrow(78,52)+box(98,32,78,'Vendi','ESS')+
+        '<path d="M176 52H186V23H197M186 52V85H197"/>'+box(197,3,100,'Below limit','Run MMR')+box(197,65,100,'Otherwise','Keep order');
+      caption='Count how many distinct directions the hybrid results represent. Only rerank when this effective count falls below your threshold.';
+    }else if(key==='qmac'){
+      graphic=box(2,4,91,'Match pool')+box(2,48,91,'Text quality')+
+        '<path d="M93 18H104V62H93"/>'+arrow(104,40)+box(124,20,70,'Adam','updates')+arrow(196,40)+box(216,20,82,'Hard','Top-K')+
+        '<path d="M257 60V98H159V60m-4 4 4 -4 4 4"/>'+label(208,84,'Repeat');
+      caption='Optimize the whole subset to match the pool at five scales while rewarding text quality. Keep the best fixed-size selection seen during training.';
     }else if(key==='coverage'){
       graphic=box(2,22,78,'Pool','anchors')+arrow(82,42)+box(102,22,97,'Coverage','gain')+arrow(202,42)+box(222,22,76,'Pick','largest')+
         '<path d="M260 62V98H150V62m-4 4 4 -4 4 4"/>'+label(205,83,'Update');
@@ -126,6 +143,9 @@ function samplingWorkspace() {
     random:'With stratification enabled, the sampler cycles through nonempty strata. Record and speaker caps constrain eligibility. Retain the original draw for a random baseline.',
     baseline:'The sampler divides the budget evenly among enabled categories, assigns remainders in display order and redistributes unfilled quotas in a second pass.',
     plain:'The base score is 0.8 × maximum cosine similarity to an enabled query plus 0.11 per matched category, capped at 0.20 for the lexical component.',
+    ordered:'Algorithm 2 penalizes absolute loadings on all other axes. Automatic mode uses ceil(K / 3) components and truncates the ordered result to K.',
+    adaptive:'ESS = exp(entropy of the normalized cosine Gram spectrum). The trigger is strictly below min(threshold, K).',
+    qmac:'Five Gaussian bands, each with 1,024 frequencies. Normalize distribution and quality losses against 128 equal-size samples and restore the best Adam checkpoint.',
     coverage:'For up to 128 seeded reference sentences, track the best positive cosine similarity to the selection. Pick the largest average increase. Topic scores and feedback do not affect the ranking.',
     dpp:'Greedy MAP adds the largest log-determinant gain for a cosine kernel with 0.01 diagonal regularization. Each sentence has quality exp(hybrid utility). Higher gain means more relevance or less redundancy.',
     hybrid:'At each iteration, MMR penalizes the maximum positive cosine similarity to previously selected candidates. A diversity weight of zero reproduces the hybrid ranking.'
@@ -156,6 +176,31 @@ function samplingWorkspace() {
     <h3>Sampling method ${tip("method","Choose a starting draw. You can compare other available methods on the same pool and seed before confirming.")}</h3>
     <div class="method-options" role="group" aria-label="Sampling method">${Object.entries(names).map(([k,title])=>`<button type="button" data-method="${k}" aria-pressed="false">
     <strong>${title}</strong><span class="mini-flow" aria-hidden="true">${methodDiagram(k).match(/<svg[\s\S]+?<\/svg>/)[0]}</span><span>${descriptions[k]}</span></button>`).join('')}</div>
+    <section class="research-config" id="research-config" hidden>
+      <h3 id="research-name"></h3>
+      <div class="sample-config">
+        <label id="ordered-control">PCA components (0 = automatic)<input type="number" min="0" max="384" value="0" id="sample-components"></label>
+        <label id="adaptive-control">Vendi threshold · effective sentences<input type="number" min="1" max="500" step="any" value="2" id="sample-vendi"></label>
+        <label id="diversity-control">MMR diversity weight<input id="sample-diversity" type="number" min="0" max="0.9" step="0.05" value="0.35"></label>
+      </div>
+      <div id="qmac-settings" hidden>
+        <div class="sample-config">
+          <label>Text preset<select id="sample-preset">${Object.keys(ResearchSampling.presets).map(key=>`<option value="${key}">${key.replace('-',' · ')}%</option>`).join('')}</select></label>
+          <label>Maximum steps<input type="number" min="1" max="1024" value="1024" id="sample-steps"></label>
+          <label>Batch size<input type="number" min="1" max="1024" value="128" id="sample-batch"></label>
+          <label>Compute<select id="sample-engine"><option value="js">Browser CPU</option>${document.querySelector('meta[name="local-review"]')?'<option value="cpu">PyTorch CPU</option><option value="cuda">PyTorch CUDA</option>':''}</select></label>
+          <label id="tuning-control">Optuna trials (0 = off)<input type="number" min="0" max="128" value="0" id="sample-trials"></label>
+        </div>
+        <p class="hint">Preset percentages identify the paper’s training budgets. Your candidate count stays fixed. Five bands × 1,024 frequencies and 128 random subsets. Large runs can take several minutes.</p>
+        <details><summary>Text quality and optimization</summary>
+          <p>Default PPC scores combine topic similarity, surrounding context and letter density. Supply calibrated scores for each eligible ID to use an external text judge. Optuna is available with the local tensor engine. Use 128 trials to match the paper’s trial count.</p>
+          <button type="button" class="outline small" id="quality-export">Export eligible texts for scoring</button>
+          <label class="field">Optional JSON mapping candidate IDs to quality scores<textarea id="quality-json" rows="2" placeholder='{"candidate-id": 0.9}'></textarea></label>
+        </details>
+      </div>
+      <p id="research-summary" class="hint" role="status"></p>
+      <button type="button" id="solve-research" class="outline">Run selection</button>
+    </section>
     <h3>Assignment ${tip("assignment","The assignment size includes random controls. Draw extra candidates to give yourself more options during selection.")}</h3>
     <div class="assignment-plan">
         <div class="sample-config">
@@ -196,8 +241,6 @@ function samplingWorkspace() {
 
     </details>
     <details class="setup-option" id="sample-advanced"><summary>Search &amp; reproducibility <small id="search-summary"></small></summary>
-      <div class="sample-config"><label id="diversity-control">Diversity weight<input id="sample-diversity" type="number" min="0" max="0.9" step="0.05" value="0.35"></label>
-</div>
           <details id="query-help"><summary>Semantic retrieval and diversity</summary>
       <p>MiniLM encodes each sentence with adjacent context. Retrieval uses the maximum cosine similarity to the enabled query embeddings below. Lexical matches increase the relevance score. Higher MMR diversity weights increase the redundancy penalty. Clear a term category to disable its semantic example. Custom terms add lexical matches only.</p>
       <ol id="query-list"></ol>
@@ -286,6 +329,7 @@ function samplingWorkspace() {
     <label class="check-field"><input id="sample-schema" type="checkbox" checked> Include the five implicit reference and bias categories in the active schema for new assignments</label>
     <p class="hint">The new passage mixes controls and selected targets. Save the audit for the original order, retrieval cues, scores and overrides. These are withheld from annotators.</p></section></section><div id="sample-error" role="alert"></div></div>`,
     'Compare methods →',()=>{
+      if(job)return false;
       if (!$('sample-settings').hidden) {navigate('compare');return false;}
       if(section==='compare'||section==='charts'&&comparison){navigate('list');return false;}
       if(mustReview()&&!review){showSection('tools');$('model-panel').scrollIntoView({block:'nearest'});return false;}
@@ -329,7 +373,7 @@ function samplingWorkspace() {
   const indexes=JSON.parse($('pilot-index')?.textContent||'{}');
   let index=null, feedback={}, excluded=[], history=[], labels={}, design='', comparison=null;
   const method=()=>$('sample-method-select').value;
-  const usesVectors=id=>['hybrid','plain','coverage','dpp'].includes(id);
+  const usesVectors=id=>['hybrid','plain','coverage','dpp','ordered','adaptive','qmac'].includes(id);
   function vectorOptions(enabled){
     for(const opt of $('sample-method-select').options)opt.disabled=usesVectors(opt.value)&&!enabled;
   }
@@ -339,13 +383,125 @@ function samplingWorkspace() {
     if (!indexes[language]) throw Error('This pool has no matching index. Rebuild it with scripts/index-ppc.py or choose the baseline.');
     return index??=decodePpcIndex(indexes[language],pool,language);
   }
+  const heavy=id=>id==='ordered'||id==='qmac';
+  $('quality-export').onclick=()=>{
+    try{
+      const options=drawOptions();
+      delete options.qmac.scoreJSON;
+      const {items}=samplePpc(pool,options,getIndex(),{prepare:true});
+      const ids=new Set(items.map(item=>item.id));
+      const texts=pool.filter(row=>ids.has(language+'-'+row.row+'-'+row.id)).map(row=>({
+        id:language+'-'+row.row+'-'+row.id,text:row.text,before:row.before,after:row.after
+      }));
+      saveJson({language,digest:indexes[language].digest,texts},'quality-input-'+language+'.json');
+    }catch(e){fail(e.message);}
+  };
+  let solutions={},job=null;
+  function solutionKey(o){
+    const {diversity,vendiThreshold,requireReview,components,qmac,...common}=o;
+    return JSON.stringify([indexes[language]?.digest,common,o.method==='qmac'?qmac:components]);
+  }
+  function findAnswer(o){
+    const saved=solutions[o.method];
+    return saved?.key===solutionKey(o)?saved.answer:null;
+  }
+  function researchOptions(){
+    const engine=$('sample-engine').value;
+    const raw=$('quality-json').value.trim();
+    return {components:number('components'),vendiThreshold:number('vendi'),
+      qmac:{preset:$('sample-preset').value,batch:number('batch'),steps:number('steps'),engine,
+        trials:engine==='js'?0:number('trials'),...(raw?{scoreJSON:raw}:{})}};
+  }
+  function researchFields(){
+    const key=method(),enabled=keep()>0;
+    $('research-config').hidden=!enabled||!['hybrid','adaptive','qmac','ordered'].includes(key);
+    $('research-name').textContent=names[key]+' settings';
+    $('ordered-control').hidden=key!=='ordered';
+    $('adaptive-control').hidden=key!=='adaptive';
+    $('diversity-control').hidden=!['hybrid','adaptive'].includes(key);
+    $('qmac-settings').hidden=key!=='qmac';
+    $('tuning-control').hidden=$('sample-engine').value==='js';
+    $('solve-research').hidden=!heavy(key);
+    $('research-summary').textContent='';
+    for(const field of $('research-config').querySelectorAll('input,textarea,select'))field.disabled=!!field.closest('[hidden]');
+  }
+  function describeResearch(draw){
+    const meta=draw.semanticIndex;
+    if(meta?.objective==='adaptive')return 'Initial Vendi ESS '+meta.ess.toFixed(3)+' · Threshold '+meta.threshold+' · '+(meta.reranked?'MMR activated':'Hybrid order retained');
+    if(meta?.objective==='ordered')return meta.components+' centered components · Positive, negative and central selections';
+    if(meta?.objective==='qmac')return meta.all?'All eligible candidates selected.':
+      meta.engine+' · Best step '+meta.bestStep+' of '+meta.steps+' · Loss '+meta.best.toFixed(5)+' · '+meta.qualitySource;
+    return '';
+  }
+  function localSolve(problem,signal){
+    const source=ResearchSampling.workerSource+`
+      self.onmessage=({data})=>{
+        try{
+          const answer=ResearchSampling.solve(data,(stage,n,total)=>postMessage({stage,n,total}));
+          postMessage({answer});
+        }catch(e){postMessage({error:e.message});}
+      };`;
+    const url=URL.createObjectURL(new Blob([source],{type:'text/javascript'}));
+    return new Promise((resolve,reject)=>{
+      const worker=new Worker(url);
+      const done=()=>{worker.terminate();URL.revokeObjectURL(url);};
+      signal.addEventListener('abort',()=>{done();reject(Error('Selection cancelled.'));},{once:true});
+      worker.onerror=e=>{done();reject(Error(e.message||'Selection worker failed.'));};
+      worker.onmessage=({data})=>{
+        if(data.stage){$('research-summary').textContent=data.stage+' · '+data.n+' / '+data.total;return;}
+        done();
+        if(data.error)reject(Error(data.error));else resolve(data.answer);
+      };
+      worker.postMessage(problem);
+    });
+  }
+  $('solve-research').onclick=async()=>{
+    if(job){job.abort();return;}
+    if(!root.closest('form').reportValidity())return;
+    const button=$('solve-research');
+    const controller=job=new AbortController();
+    const fields=[...$('sample-settings').querySelectorAll('input,select,textarea,button')].filter(el=>el!==button&&!el.disabled);
+    try{
+      clearTimeout(previewTimer);
+      const options=drawOptions(),key=solutionKey(options);
+      fields.forEach(el=>el.disabled=true);
+      submit.disabled=true;stepState(0);
+      button.textContent='Cancel';
+      $('research-summary').textContent='Preparing cached embeddings…';
+      let answer;
+      if(method()==='qmac'&&options.qmac.engine!=='js'){
+        $('research-summary').textContent='Running tensor optimizer…';
+        const response=await fetch('/sample',{method:'POST',headers:{'Content-Type':'application/json'},signal:controller.signal,
+          body:JSON.stringify({mode:$('pool-mode').value,digest:indexes[language].digest,options})});
+        const data=await response.json();
+        if(!response.ok)throw Error(data.error);
+        answer=data.solution;
+      }else{
+        const problem=samplePpc(pool,options,getIndex(),{prepare:true});
+        answer=await localSolve(problem,controller.signal);
+      }
+      if(controller.signal.aborted||!root.isConnected)return;
+      solutions[method()]={key,answer};
+      previewKey=null;
+      fail('');
+    }catch(e){if(root.isConnected)fail(e.name==='AbortError'?'Selection cancelled.':e.message);}
+    finally{
+      job=null;
+      if(root.isConnected&&$('modal').open){
+        fields.forEach(el=>el.disabled=false);
+        button.textContent='Run selection';
+        updatePlan();persist();
+      }
+    }
+  };
+  $('modal').addEventListener('close',()=>job?.abort(),{once:true});
   let cachedPreview, previewKey;
   function previewDraw(options) {
     const key=JSON.stringify(options);
     if (previewKey!==key) {
       const existing=draws[method()];
       cachedPreview=existing&&JSON.stringify(existing.options)===key
-        ? existing : samplePpc(pool,options,isHybrid()?getIndex():null);
+        ? existing : samplePpc(pool,options,isHybrid()?getIndex():null,heavy(options.method)?{solve:()=>findAnswer(options)}:{});
       previewKey=key;
     }
     return cachedPreview;
@@ -361,13 +517,13 @@ function samplingWorkspace() {
     feedback={};excluded=[];history=[];labels={};design='';batch=null;previewKey=null;
   }
   function learningDesign(options) {
-    const {feedback,excluded,round,method,diversity,requireReview,...fixed}=options;
+    const {feedback,excluded,round,method,diversity,requireReview,components,vendiThreshold,qmac,...fixed}=options;
     return JSON.stringify({...fixed,index:indexes[language]?.digest});
   }
 
   let draws={}, drafts={}, sessionKey='', page=0, uniqueOnly=false;
   function prepareComparison(options) {
-    const key=JSON.stringify([design,history.length,options.requireReview,number('size'),number('diversity'),options.excluded,options.feedback]);
+    const key=JSON.stringify([design,history.length,options.requireReview,number('size'),number('diversity'),options.excluded,options.feedback,options.components,options.vendiThreshold,options.qmac]);
     if(key!==sessionKey) {
       sessionKey=key;
       drafts={};
@@ -385,7 +541,9 @@ function samplingWorkspace() {
       const semantic=usesVectors(id);
       if(semantic&&!indexes[language]) continue;
       const config={...options,method:id==='plain'?'hybrid':id,diversity:id==='plain'?0:number('diversity')};
-      draws[id]=samplePpc(pool,config,semantic?getIndex():null);
+      if(heavy(id)&&!findAnswer(config))continue;
+      if(id==='adaptive'&&(options.vendiThreshold<1||draws.plain?.rows.filter(r=>r.group!=='control').length!==options.limit))continue;
+      draws[id]=samplePpc(pool,config,semantic?getIndex():null,heavy(id)?{solve:()=>findAnswer(config)}:{});
     }
     comparison=null;
     if(!comparable) return;
@@ -453,7 +611,7 @@ function samplingWorkspace() {
   function overlapChart(keys){
     if(!keys.length)return '';
     const matrix=ppcOverlap(keys.map(k=>comparison.methods[k]));
-    const short={baseline:'Keyword',plain:'Hybrid',hybrid:'MMR',random:'Random',coverage:'Coverage',dpp:'DPP'};
+    const short={baseline:'Keyword',plain:'Hybrid',hybrid:'MMR',random:'Random',coverage:'Coverage',dpp:'DPP',ordered:'PCA',adaptive:'Adaptive',qmac:'QMAC'};
     return `<section><h3>Method overlap</h3><p class="hint">Shared candidates ÷ all distinct candidates in each pair of draws. Stronger shading indicates greater overlap. Controls excluded.</p>
       <div class="draw-table"><table class="overlap-matrix"><thead><tr><th>Draw</th>${keys.map(k=>`<th scope="col">${short[k]}</th>`).join('')}</tr></thead>
       <tbody>${matrix.map((line,i)=>`<tr><th scope="row">${short[keys[i]]}</th>${line.map(({shared,union})=>`<td style="--strength:${union?Math.round(32*shared/union):0}%">${union?Math.round(100*shared/union)+'%':'—'}<small>${shared} / ${union}</small></td>`).join('')}</tr>`).join('')}</tbody></table></div></section>`;
@@ -472,6 +630,9 @@ function samplingWorkspace() {
     const r=row.retrieval;
     if(k==='random')return 'Seeded draw · No relevance score';
     const hits=Object.values(row.matches||{}).map(t=>'“'+h(t)+'”').join(', ');
+    if(k==='ordered'&&r)return (r.component?'PC '+r.component+' · '+r.part:'Central · Infinity norm')+' '+r.score.toFixed(3);
+    if(k==='qmac'&&r)return 'Selector '+r.score.toFixed(5)+' · Text quality '+r.quality.toFixed(3);
+    if(k==='adaptive'&&r)return describeResearch(draws.adaptive)+' · Score '+r.score.toFixed(3);
     if(k==='coverage'&&r)return 'Mean coverage gain +'+r.score.toFixed(4);
     if(k==='dpp'&&r)return 'Log-det gain '+r.score.toFixed(3)+' · '+(r.acquisition==='uncertainty'?'Uncertainty round':'Relevance '+r.relevance.toFixed(3));
     if(!r)return h(ppcThemes[row.group]||row.group)+(hits?' · '+hits:'');
@@ -535,7 +696,7 @@ function samplingWorkspace() {
   function compare() {
     const panel=$('method-compare');
     showSection(section);
-    $('learning-box').hidden=!batch.semanticIndex||method()==='coverage';
+    $('learning-box').hidden=!batch.semanticIndex||['coverage','ordered','qmac'].includes(method());
     if(batch.semanticIndex) summary();
     if(!comparison) return;
     const {methods,active}=comparison;
@@ -566,7 +727,7 @@ function samplingWorkspace() {
       <div class="draw-table"><table><thead><tr><th>Method</th><th>No matching term</th><th>Dates</th><th>Named speakers</th></tr></thead><tbody>${keys.map(k=>`<tr><td>${names[k]}</td><td>${methods[k].withoutCue}</td><td>${methods[k].dates}</td><td>${methods[k].speakers}</td></tr>`).join('')}</tbody></table></div></details>
       </div>
       ${mustReview()&&!review?'<div class="review-notice">To select candidates, complete AI review or use Configure to switch to manual selection.</div>':''}
-      <div class="method-grid" style="--columns:${visible.length===6?3:visible.length}">${visible.map((k,i)=>{
+      <div class="method-grid" style="--columns:${visible.length>4?3:visible.length}">${visible.map((k,i)=>{
         const item=lists[k][page], row=item?.row, stats=methods[k];
         const source=k===active?{review,ranked}:drafts[k];
         const inActive=row&&methods[active].ids.includes(row.id);
@@ -648,12 +809,16 @@ function samplingWorkspace() {
     Object.assign(feedback,labels);
     excluded.push(...comparison.hybrid.ids);
     labels={};
-    if(!previewDraw(drawOptions()).rows.some(r=>r.group!=='control')) {
+    let problem;
+    try{
+      if(!previewDraw(drawOptions()).rows.some(r=>r.group!=='control'))problem='No new candidates remain. Export this round or broaden the source pool.';
+    }catch(error){problem=error.message;}
+    if(problem) {
       history.pop();
       feedback=Object.assign({},...history.map(r=>r.labels));
       excluded=history.flatMap(r=>r.comparison.hybrid.ids);
       labels=previous.labels;
-      return fail('No new candidates remain. Export this round or broaden the source pool.');
+      return fail(problem);
     }
     batch=null;
     draw();
@@ -755,7 +920,7 @@ function samplingWorkspace() {
   function drawOptions() {
     const terms=method()==='baseline' && $('sample-strategy').value==='legacy' ? null : Object.fromEntries([...$('term-inputs').querySelectorAll('textarea')].map(el=>[el.dataset.theme,el.value]));
     const filters=Object.fromEntries(['country','doc_type','granularity'].map(key=>[key,$('sample-'+key).value]));
-    return {language,terms,...filters,method:!keep()&&usesVectors(method())?'baseline':method()==='plain'?'hybrid':method(),diversity:method()==='plain'?0:number('diversity'),requireReview:mustReview(),round:history.length+1,feedback:{...feedback},excluded:[...excluded],strata:$('sample-strata').value,house:$('sample-house').value,source:$('sample-source').value,perSpeaker:number('speaker'),from:number('from'),to:number('to'),party:$('sample-party').value,seed:number('seed'),controls:number('controls'),limit:keep() ? number('limit') : 0,perSpeech:number('cap')};
+    return {language,terms,...filters,...researchOptions(),method:!keep()&&usesVectors(method())?'baseline':method()==='plain'?'hybrid':method(),diversity:method()==='plain'?0:number('diversity'),requireReview:mustReview(),round:history.length+1,feedback:{...feedback},excluded:[...excluded],strata:$('sample-strata').value,house:$('sample-house').value,source:$('sample-source').value,perSpeaker:number('speaker'),from:number('from'),to:number('to'),party:$('sample-party').value,seed:number('seed'),controls:number('controls'),limit:keep() ? number('limit') : 0,perSpeech:number('cap')};
   }
   function previewStats(draw){
     const stats=$('preview-stats'), distribution=$('preview-distribution');
@@ -782,8 +947,8 @@ function samplingWorkspace() {
   };
   function updatePlan() {
     $('sample-strategy').parentElement.hidden=method()!=='baseline' || !keep();
-    $('diversity-control').hidden=method()!=='hybrid'||!keep();
-    $('query-help').hidden=!isHybrid()||method()==='coverage';
+    researchFields();
+    $('query-help').hidden=!isHybrid()||['coverage','ordered','qmac'].includes(method());
     $('sample-llm').disabled=!keep();
     previewStats(null);
     for(const button of root.querySelectorAll('[data-method]')){
@@ -818,9 +983,19 @@ function samplingWorkspace() {
     stepState(0);
     $('sample-breakdown').replaceChildren();
     if (!pool.length) {submit.disabled=true;stepState(0);$('sample-plan').textContent=cloud?.ppcIndex?'Retry the Supabase download above or choose another language.':'Open Corpus data to load PPC rows for this language.';return;}
-    if (problem) return;
+    if (problem) {$('solve-research').hidden=true;return;}
     try {
-      const preview = previewDraw(drawOptions());
+      const options=drawOptions();
+      if(heavy(options.method)&&!findAnswer(options)){
+        submit.disabled=true;stepState(0);
+        const {rows}=eligiblePpc(pool,options);
+        $('preview-stats').innerHTML='<span><strong>'+rows.length.toLocaleString()+'</strong>Eligible</span><span><strong>'+limit+'</strong>Requested</span><span><strong>'+controls+'</strong>Controls</span>';
+        $('research-summary').textContent='Run selection to preview this configuration and include it in comparison.';
+        $('sample-plan').textContent='Run '+names[method()]+' above to prepare candidates.';
+        return;
+      }
+      const preview = previewDraw(options);
+      $('research-summary').textContent=describeResearch(preview);
       previewStats(preview);
       const targets = preview.rows.filter(r=>r.group!=='control').length;
       const actual = preview.rows.length-targets;
@@ -834,7 +1009,7 @@ function samplingWorkspace() {
       stepState(0);
       $('sample-breakdown').innerHTML = `<p>${preview.matched.toLocaleString()} sentences matched the filters. We removed ${preview.matched-preview.eligible} duplicates. The table shows the draw before model review.</p>
         <div class="draw-table"><table><thead><tr><th>Decade</th><th>Eligible</th><th>Controls</th><th>Candidates</th></tr></thead>
-        <tbody>${Object.entries(preview.decades).map(([year,d])=>`<tr><td>${year}s</td><td>${d.eligible}</td><td>${d.control}</td><td>${Object.keys(ppcThemes).reduce((sum,key)=>sum+d[key],d.random||0)}</td></tr>`).join('')}</tbody></table></div>
+        <tbody>${Object.entries(preview.decades).map(([year,d])=>`<tr><td>${year}s</td><td>${d.eligible}</td><td>${d.control}</td><td>${preview.rows.filter(r=>r.group!=='control'&&Math.floor(Number(r.date.slice(0,4))/10)*10===Number(year)).length}</td></tr>`).join('')}</tbody></table></div>
         <p>PPC ${language}/train · ${pools[language].frame ? 'all shards · first-stage seed '+pools[language].frame.seed+' · revision '+h(pools[language].frame.revision.slice(0,10)) : '50 rows per window · offsets '+(pools[language].windows.join(', ')||'bundled sentence CSV')}</p>
         ${limit && method()!=='random'?`<p>Matches may overlap. ${preview.semanticIndex?'Semantic selection scores the eligible pool. Matches and quotas describe the lexical baseline.':'Counts exclude controls and rows at their limit.'}</p>
         <div class="draw-table"><table><thead><tr><th>Category</th><th>Matches</th><th>Quota</th><th>Drawn</th></tr></thead><tbody>
@@ -939,7 +1114,7 @@ function samplingWorkspace() {
       <article><label><input type="checkbox" data-pick="${h(r.id)}" ${selected.has(r.id)?'checked':''} ${pending&&r.group!=='control'?'disabled':''}>
         <span><small>${h(r.date)} · ${h(r.party||r.speaker||r.source)} · ${h(sampleOrigin(r))} ${r.addedFrom?' · Added from '+names[r.addedFrom]:''} ${r.rating?' · '+r.score+'/12 · '+h(r.explanation):''}</small>
         <span lang="${language}">${h(r.text)}</span></span></label>
-        ${r.retrieval?.objective==='coverage'?`<div class="hint">${rationale('coverage',r)}</div>`:r.retrieval&&!r.addedFrom?`<div class="hint">Retrieval #${r.retrieval.rank} · ${r.retrieval.objective==='dpp'?rationale('dpp',r):h(r.retrieval.acquisition)} · ${h(ppcThemes[r.retrieval.topic])} similarity ${r.retrieval.semantic.toFixed(2)}${r.retrieval.probability==null?'':' · relevance estimate '+r.retrieval.probability.toFixed(2)}</div>
+        ${['coverage','ordered','qmac'].includes(r.retrieval?.objective)?`<div class="hint">${rationale(r.retrieval.objective,r)}</div>`:r.retrieval&&!r.addedFrom?`<div class="hint">Retrieval #${r.retrieval.rank} · ${r.retrieval.objective==='dpp'?rationale('dpp',r):h(r.retrieval.acquisition)} · ${h(ppcThemes[r.retrieval.topic])} similarity ${r.retrieval.semantic.toFixed(2)}${r.retrieval.probability==null?'':' · relevance estimate '+r.retrieval.probability.toFixed(2)}</div>
           <select aria-label="Human relevance for candidate ${r.retrieval.rank}" data-feedback="${h(r.id)}"><option value="">Unjudged</option><option value="1" ${labels[r.id]===1?'selected':''}>Relevant</option><option value="0" ${labels[r.id]===0?'selected':''}>Other</option></select>`:''}
         ${r.rating?`<div class="hint">${h(r.rating.reason)} · Evidence ${r.rating.evidence} / Context ${r.rating.context} / Value ${r.rating.utility}</div>`:''}
         <details><summary>Context &amp; source</summary><p lang="${language}">${h(r.before)} <strong>${h(r.text)}</strong> ${h(r.after)}</p><small>${h(r.speaker)} · ${h(r.id)} · PPC row ${h(r.row)}</small></details></article>`).join('') || '<p>No matching sentences.</p>';
@@ -1133,17 +1308,17 @@ function samplingWorkspace() {
   savedObserver.observe($('saved'),{childList:true,subtree:true,characterData:true});
   if(state.samplingDraft) draftStatus.textContent='Resuming draft';
 
-  const draftFields=()=>[...root.querySelectorAll('#sample-settings input[id],#sample-settings select[id],#sample-name,#sample-schema')];
+  const draftFields=()=>[...root.querySelectorAll('#sample-settings input[id],#sample-settings select[id],#quality-json,#sample-name,#sample-schema')];
   const packDraft=d=>({selected:[...d.selected],labels:d.labels,view:d.view,review:d.review,
     extras:[...d.extras.values()].map(r=>[r.id,r.addedFrom])});
   function persist(){
-    if(restoring||completed||!root.isConnected||!pool.length||$('sample-settings').inert) return;
+    if(job||restoring||completed||!root.isConnected||!pool.length||$('sample-settings').inert) return;
     const fields=Object.fromEntries(draftFields().map(el=>[el.id,el.type==='checkbox'?el.checked:el.value]));
     const terms=Object.fromEntries([...root.querySelectorAll('[data-theme]')].map(el=>[el.dataset.theme,el.value]));
     const editing=!$('sample-settings').hidden;
     const results=batch&&(!editing||(batch.requested===number('size')&&JSON.stringify(batch.options)===JSON.stringify(drawOptions())));
     const current=results?{...drafts,[method()]:{selected,labels,view,review,extras}}:{};
-    const nextDraft={editing,fields,terms,digest:indexes[language]?.digest||pools[language].frame?.digest,section,page,pair,uniqueOnly,dimension,
+    const nextDraft={editing,fields,terms,solutions,digest:indexes[language]?.digest||pools[language].frame?.digest,section,page,pair,uniqueOnly,dimension,
       history,feedback,excluded,methods:Object.fromEntries(Object.entries(current).map(([k,d])=>[k,packDraft(d)]))};
     if(JSON.stringify(state.samplingDraft)===JSON.stringify(nextDraft)) return;
     state.samplingDraft=structuredClone(nextDraft);
@@ -1163,7 +1338,7 @@ function samplingWorkspace() {
       fail('The indexed pool changed or is unavailable. Check your saved settings before drawing again.');
       return;
     }
-    history=d.history;feedback=d.feedback;excluded=d.excluded;
+    history=d.history;feedback=d.feedback;excluded=d.excluded;solutions=d.solutions||{};
     updatePlan();
     if(!d.methods[method()]||submit.disabled) return;
     draw();

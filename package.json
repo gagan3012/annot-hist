@@ -9,6 +9,7 @@
     "vectors:import": "node -e \"const p=require('node:child_process').spawnSync(process.platform==='win32'?'dist/semantic-venv/Scripts/python.exe':'dist/semantic-venv/bin/python',['scripts/ppc_vectors.py', ...process.argv.slice(1)],{stdio:'inherit'}); process.exit(p.status??1)\"",
     "vectors:pack": "node scripts/pack-supabase-ppc.cjs",
     "compare:corpus": "node scripts/compare-corpus.cjs",
+    "compare:research": "node scripts/benchmark-research.cjs",
     "sampling": "node scripts/build-offline.cjs && node scripts/rank-ppc.cjs --serve",
     "test": "node --test",
     "start": "node src/server/hosted.mjs"
@@ -22,7 +23,8 @@
     "@supabase/supabase-js": "^2.120.1",
     "intro.js": "^8.7.0",
     "jose": "6.3.0",
-    "js-yaml": "5.5.1"
+    "js-yaml": "5.5.1",
+    "ml-matrix": "^6.12.1"
   },
   "devDependencies": {
     "@electric-sql/pglite": "^0.6.3"

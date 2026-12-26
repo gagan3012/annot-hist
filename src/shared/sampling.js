@@ -111,9 +111,26 @@ function eligiblePpc(pool,options){
   });
   return {rows,matched,decades};
 }
-function samplePpc(pool, options, index=null) {
+function samplePpc(pool, options, index=null, runtime={}) {
   const {from,to,party,seed,controls,limit,perSpeech=1} = options;
   const {language='de',terms,strata='decade',source='',house='',perSpeaker=0}=options;
+  const method=options.method;
+  const research=['ordered','adaptive','qmac'].includes(method)
+    ? (typeof module==='undefined'?ResearchSampling:require('./research.js')) : null;
+  if(research&&limit&&(!index||index.meta.language!==language))throw Error('A matching embedding index is required.');
+  if(method==='adaptive'&&limit){
+    const hybrid=diversity=>samplePpc(pool,{...options,method:'hybrid',diversity},index);
+    const initial=hybrid(0);
+    const ids=initial.rows.filter(r=>r.group!=='control').map(r=>r.id);
+    if(ids.length!==limit)throw Error('Not enough eligible candidates for the requested size.');
+    const gate=research.decision(ids.map(id=>index.vectors.get(id)),options.vendiThreshold??2);
+    const weight=options.diversity??0.35;
+    if(!Number.isFinite(weight)||weight<0||weight>0.9)throw Error('Invalid MMR weight.');
+    const draw=gate.reranked?hybrid(weight):initial;
+    draw.options={...options,perSpeech};
+    Object.assign(draw.semanticIndex,{objective:method,...gate,initialIds:ids,weight:gate.reranked?weight:0});
+    return draw;
+  }
   if (!Object.hasOwn(ppcProfiles,language) || (!terms && language!=='de')) throw Error('Choose language-specific search rules.');
   if (!Number.isInteger(perSpeaker)||perSpeaker<0||perSpeaker>500) throw Error('Speaker limit must be 0–500.');
   const patterns = cuePatterns(language,terms);
@@ -204,7 +221,39 @@ function samplePpc(pool, options, index=null) {
   }
   const quota = Object.fromEntries(groups.map((group,i)=>[group, Math.floor(limit/groups.length)+Number(i<limit%groups.length)]));
   let semanticIndex;
-  if (options.method==='random') {
+  if (limit&&['ordered','qmac'].includes(method)){
+    const available=rows.filter(r=>!full(r));
+    if(available.length<limit)throw Error('Not enough eligible candidates for the requested size.');
+    const cfg=options.qmac||{};
+    const scores=method==='qmac'&&cfg.scoreJSON?JSON.parse(cfg.scoreJSON):cfg.scores;
+    if(method==='qmac'&&(cfg.scoreJSON||cfg.scores!==undefined)&&
+       (!scores||typeof scores!=='object'||Array.isArray(scores)))throw Error('Supply a JSON object keyed by candidate ID.');
+    const items=available.map(row=>{
+      const {doc,speaker}=identities.get(row);
+      const x=index.vectors.get(row.id);
+      if(!x)throw Error('Missing cached embedding.');
+      const stratum=strata==='random'?'all':strata==='decade'?row.date.slice(0,3):strata==='year'?row.date.slice(0,4):row[strata]||'unknown';
+      // PPC text-only task: reward useful context, readable text and topical fit.
+      const quality=method!=='qmac'?0:scores?scores[row.id]:
+        .4*Math.max(0,...index.queries.map(q=>research.dot(q,x)))+
+        .15*Number(!!row.before?.trim())+.15*Number(!!row.after?.trim())+
+        .3*(row.text.match(/\p{L}/gu)||[]).length/Math.max(1,Array.from(row.text).length);
+      if(!Number.isFinite(quality)||quality<0)throw Error('Missing or invalid text quality for '+row.id);
+      return {id:row.id,x,doc,speaker,stratum,docCap:perSpeech-(used.get(doc)||0),
+        speakerCap:speaker?perSpeaker-(speakers.get(speaker)||0):limit,quality};
+    });
+    const problem={method,items,k:limit,components:options.components??0,opts:{...cfg,seed:options.seed}};
+    if(runtime.prepare)return problem;
+    const answer=runtime.solve?runtime.solve(problem):research.solve(problem,runtime.report);
+    if(answer.picks.length!==limit)throw Error('Incomplete optimizer result.');
+    for(const [rank,{i,...info}] of answer.picks.entries()){
+      const row=available[i];
+      if(!row||full(row)||!Number.isFinite(info.score))throw Error('Invalid or repeated optimizer result.');
+      add(row,method,{matches:hits.get(row)||{},retrieval:{rank:rank+1,objective:method,acquisition:method,...info}});
+    }
+    semanticIndex={...index.meta,objective:method,...answer.audit,
+      ...(method==='qmac'?{qualitySource:scores?'supplied':'ppc-text-v1'}:{})};
+  } else if (options.method==='random') {
     const byId=new Map([...hits].map(([row,matches])=>[row.id,matches]));
     for(const row of result) if(row.group==='random') row.matches=byId.get(row.id)||{};
   } else if (limit && ['hybrid','coverage','dpp'].includes(options.method)) {

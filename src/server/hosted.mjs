@@ -129,7 +129,7 @@ export async function createHostedServer({origin, adminEmails, verifyToken, data
   const template = html.replace(/\r\n?/g, '\n');
   const scriptHashes = [...template.matchAll(/<script>([\s\S]*?)<\/script>/g)]
     .map(([, script]) => `'sha256-${createHash('sha256').update(script).digest('base64')}'`);
-  const policy = `default-src 'none'; script-src ${scriptHashes.join(' ')}; style-src 'unsafe-inline'; font-src data:; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'`;
+  const policy = `default-src 'none'; script-src ${scriptHashes.join(' ')}; worker-src blob:; style-src 'unsafe-inline'; font-src data:; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'`;
   const publicAssignment = ({id, name, language, email, sections, workflowDirection, schema}) => ({id, name, language, email, sections, passages: storage.passages(id), workflowDirection, schema});
 
   function workspace(response, user, path, draft, assignment) {
