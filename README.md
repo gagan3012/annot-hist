@@ -3,7 +3,7 @@
 ## Guides
 
 - [Corpus-wide sampling](docs/full-ppc.md) — scan all five PPC configurations, rebuild the first-stage draw and compare retrieval methods.
-- [Research selectors](docs/research-selectors.md) — run ordered semantic diversity, adaptive diversification and QMAC, inspect the PPC adaptations, and reproduce the nine-method benchmark.
+- [Research selectors](docs/research-selectors.md) — compare eight methods on GitHub Pages, including ordered semantic diversity and adaptive diversification. The local research server and nine-method benchmark also support QMAC.
 
 - [PPC sampling and selection](docs/sampling.md) — configure five parliamentary corpora, draw controls, rank candidates and audit selections.
 

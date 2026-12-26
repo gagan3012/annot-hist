@@ -73,6 +73,14 @@ function samplePageUrl(open){
 function samplingWorkspace() {
   if(!isSetupData()) window.history.pushState(null,'',samplePageUrl(true));
   const names={random:'Seeded random',baseline:'Keyword quotas',plain:'Hybrid retrieval',hybrid:'Hybrid + MMR',coverage:'Semantic coverage',dpp:'Relevance DPP',ordered:'Ordered semantic diversity',adaptive:'Adaptive diversification',qmac:'QMAC'};
+  // Only the local research server offers new QMAC runs. Retain completed
+  // solutions so an existing draft can still resolve picks and audit sources.
+  const localResearch=!!document.querySelector('meta[name="local-review"]');
+  if(!localResearch){
+    if(state.samplingDraft?.solutions?.qmac?.answer) names.qmac='QMAC (saved draw)';
+    else delete names.qmac;
+  }
+  const selectable=Object.entries(names).filter(([key])=>localResearch||key!=='qmac');
   const descriptions={
     random:'Samples without replacement from a seeded permutation, with optional stratification.',
     baseline:'Applies language-specific lexical patterns and allocates candidate quotas by category.',
@@ -174,7 +182,7 @@ function samplingWorkspace() {
     <label id="pool-mode-label">Data pool<select id="pool-mode"><option value="indexed">Standard pool</option><option value="expanded">Expanded pool</option></select></label></div>
     <select hidden aria-label="Sampling method" id="sample-method-select">${Object.keys(names).map(k=>`<option value="${k}">${names[k]}</option>`).join('')}</select>
     <h3>Sampling method ${tip("method","Choose a starting draw. You can compare other available methods on the same pool and seed before confirming.")}</h3>
-    <div class="method-options" role="group" aria-label="Sampling method">${Object.entries(names).map(([k,title])=>`<button type="button" data-method="${k}" aria-pressed="false">
+    <div class="method-options" role="group" aria-label="Sampling method">${selectable.map(([k,title])=>`<button type="button" data-method="${k}" aria-pressed="false">
     <strong>${title}</strong><span class="mini-flow" aria-hidden="true">${methodDiagram(k).match(/<svg[\s\S]+?<\/svg>/)[0]}</span><span>${descriptions[k]}</span></button>`).join('')}</div>
     <section class="research-config" id="research-config" hidden>
       <h3 id="research-name"></h3>
@@ -419,9 +427,9 @@ function samplingWorkspace() {
     $('ordered-control').hidden=key!=='ordered';
     $('adaptive-control').hidden=key!=='adaptive';
     $('diversity-control').hidden=!['hybrid','adaptive'].includes(key);
-    $('qmac-settings').hidden=key!=='qmac';
+    $('qmac-settings').hidden=key!=='qmac'||!localResearch;
     $('tuning-control').hidden=$('sample-engine').value==='js';
-    $('solve-research').hidden=!heavy(key);
+    $('solve-research').hidden=!heavy(key)||(key==='qmac'&&!localResearch);
     $('research-summary').textContent='';
     for(const field of $('research-config').querySelectorAll('input,textarea,select'))field.disabled=!!field.closest('[hidden]');
   }
@@ -456,6 +464,7 @@ function samplingWorkspace() {
     });
   }
   $('solve-research').onclick=async()=>{
+    if(method()==='qmac'&&!localResearch)return;
     if(job){job.abort();return;}
     if(!root.closest('form').reportValidity())return;
     const button=$('solve-research');
@@ -988,6 +997,10 @@ function samplingWorkspace() {
       const options=drawOptions();
       if(heavy(options.method)&&!findAnswer(options)){
         submit.disabled=true;stepState(0);
+        if(options.method==='qmac'&&!localResearch){
+          $('sample-plan').textContent='These settings differ from the saved QMAC draw. Choose one of the eight available methods to continue.';
+          return;
+        }
         const {rows}=eligiblePpc(pool,options);
         $('preview-stats').innerHTML='<span><strong>'+rows.length.toLocaleString()+'</strong>Eligible</span><span><strong>'+limit+'</strong>Requested</span><span><strong>'+controls+'</strong>Controls</span>';
         $('research-summary').textContent='Run selection to preview this configuration and include it in comparison.';

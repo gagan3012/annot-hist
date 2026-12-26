@@ -1,5 +1,7 @@
 # Ordered diversity, adaptive diversification and QMAC
 
+GitHub Pages offers eight methods. Run **Ordered semantic diversity** once to include it alongside the seven automatic draws. QMAC requires substantial computation on expanded pools, so new runs are available only through the local research server or offline benchmarks. Previously computed QMAC drafts remain available for review.
+
 Open **Selection and sampling → Configure**. Choose a language, pool, assignment size, candidate count and balancing rule. The sampler uses the existing language-specific MiniLM index. A missing or mismatched index disables vector methods. No re-embedding or additional database migration is required.
 
 **Ordered semantic diversity** and **QMAC** use **Run selection** so that editing a field does not launch a long computation. Run each one you want to compare on the same configuration. The preview retains matching solutions. Enter Compare to inspect the available methods, select rows and export the audit under **AI review & tools**. The basket, optional model review and manual edits follow the draw. A hand-edited or AI-reranked subset no longer has the original optimization guarantee.
