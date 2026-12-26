@@ -11,7 +11,17 @@ require('./build-offline.cjs');
 const sdk = fs.readFileSync(path.join(path.dirname(require.resolve('@supabase/supabase-js')), 'umd/supabase.js'),'utf8');
 const rootDir = path.resolve(__dirname, '..');
 const read = file => fs.readFileSync(path.join(rootDir, file), 'utf8');
-const page = read('dist/template.html').replace('<body>', () => `<body class="signed-out">
+// Preserve individual script boundaries (the PCA worker reads currentScript).
+const sources=[];
+const shell=read('dist/template.html').replace(/<script>([\s\S]*?)<\/script>/g,(_,source)=>{
+  sources.push(source.replace(/\r\n/g,'\n'));
+  return '';
+});
+if(!sources.at(-1)?.startsWith('\nconst guidelineSections'))throw Error('Missing workspace entry point');
+const bundle=JSON.stringify(sources);
+const asset='workspace-'+require('node:crypto').createHash('sha256').update(bundle).digest('hex').slice(0,16)+'.json';
+fs.writeFileSync(path.join(rootDir,'dist',asset),bundle);
+const page = shell.replace('<body>', () => `<body class="signed-out">
   <section id="access" class="panel">
     <div class="brand"><div class="mark">H</div>HistoBias <span>Annotation Lab</span></div>
     <h1 id="access-title">Organizer sign in</h1>
@@ -23,13 +33,12 @@ const page = read('dist/template.html').replace('<body>', () => `<body class="si
     </form>
     <p role="status" id="access-status"></p>
   </section>`)
-  .replace('<script>\nconst guidelineSections', '<script type="text/plain" id="workspace-script">\nconst guidelineSections')
   .replace('</body>', () => `<script>${sdk}\n</script><script>
+    const workspaceAsset=${JSON.stringify(asset)};
     ${read('src/supabase/browser.js')}
     startCloud(${JSON.stringify(url)},${JSON.stringify(key)});
     document.querySelector('#access-form button').disabled=false;
   </script></body>`);
-if (!page.includes('id="workspace-script"')) throw Error('Missing deferred workspace');
 
 fs.writeFileSync(path.join(rootDir, 'dist/index.html'), page);
 

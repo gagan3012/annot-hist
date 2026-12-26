@@ -25,6 +25,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/histobias-pages"
           cp -R dist/setup_data "$RUNNER_TEMP/histobias-pages/"
           cp dist/index.html "$RUNNER_TEMP/histobias-pages/index.html"
+          cp dist/workspace-*.json "$RUNNER_TEMP/histobias-pages/"
       - uses: actions/upload-pages-artifact@v4
         with:
           path: ${{ runner.temp }}/histobias-pages

@@ -4,9 +4,7 @@ function ppcCloudLoader(rpc,expanded=false) {
   const pending=new Map();
   async function load(language) {
     const {digest,payload}=await rpc(expanded?'ppc_pool':'ppc_index',{language});
-    const raw=atob(payload);
-    const bytes=new Uint8Array(raw.length);
-    for(let i=0;i<raw.length;i++) bytes[i]=raw.charCodeAt(i);
+    const bytes=Uint8Array.fromBase64?Uint8Array.fromBase64(payload):Uint8Array.from(atob(payload),c=>c.charCodeAt(0));
     const sha=new Uint8Array(await crypto.subtle.digest('SHA-256',bytes));
     if(Array.from(sha,n=>n.toString(16).padStart(2,'0')).join('')!==digest)
       throw Error('Damaged PPC download');
@@ -36,6 +34,13 @@ function startCloud(url, key) {
   const id = /^#\/a\/([0-9a-f-]{36})$/.exec(location.hash)?.[1];
   const base = location.href.split('#')[0].split('?')[0].replace(/setup_data\/?$/,'');
   const link = value => base + '#/a/' + value;
+  let sourceRequest;
+  function loadWorkspace(){
+    return sourceRequest??=fetch(new URL(workspaceAsset,base)).then(response=>{
+      if(!response.ok)throw Error('Workspace unavailable');
+      return response.json();
+    }).catch(error=>{sourceRequest=null;throw error;});
+  }
   window.addEventListener('hashchange', () => location.reload());
   if (location.hash && !id) {
     msg.textContent = 'This assignment link is invalid. Ask your organizer for a new link.';
@@ -58,6 +63,8 @@ function startCloud(url, key) {
     if (error) throw Error('Request denied or unavailable');
     return data;
   }
+  // Start downloading while the user enters credentials. Execute only after login.
+  loadWorkspace().catch(()=>{});
   form.onsubmit = async event => {
     event.preventDefault();
     const button = form.querySelector('button');
@@ -71,10 +78,12 @@ function startCloud(url, key) {
         const {error} = await client.auth.signInWithPassword({email, password});
         if (error) throw error;
       }
-      const initial = await rpc(id ? 'open' : 'workspace', access);
+      const [initial,assignments,sources] = await Promise.all([
+        rpc(id ? 'open' : 'workspace', access),id?[]:rpc('list'),loadWorkspace()
+      ]);
       const copy = initial.assignment || null;
       const hostedData = {email: copy?.email || email, statePath: '/api/state', state: initial.state,
-        revision: initial.revision, assignments: id ? [] : await rpc('list')};
+        revision: initial.revision, assignments};
       window.histoCloud = {
         guidelines: initial.guidelines || [], link,
         ppcPool: id ? undefined : ppcCloudLoader(rpc,true),
@@ -127,9 +136,11 @@ function startCloud(url, key) {
       form.reset();
       document.getElementById('access').remove();
       document.body.classList.remove('signed-out');
-      const script = document.createElement('script');
-      script.textContent = document.getElementById('workspace-script').textContent;
-      document.body.append(script);
+      for(const source of sources){
+        const script=document.createElement('script');
+        script.textContent=source;
+        document.body.append(script);
+      }
     } catch {
       form.elements.password.value = '';
       msg.textContent = id ? 'Unable to open this assignment. Check the link, password and connection.' :

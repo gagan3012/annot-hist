@@ -505,12 +505,14 @@ function samplingWorkspace() {
   };
   $('modal').addEventListener('close',()=>job?.abort(),{once:true});
   let cachedPreview, previewKey;
+  const drawCache={};
+  const drawRuntime=options=>({cache:drawCache,solve:()=>findAnswer(options)});
   function previewDraw(options) {
     const key=JSON.stringify(options);
     if (previewKey!==key) {
       const existing=draws[method()];
       cachedPreview=existing&&JSON.stringify(existing.options)===key
-        ? existing : samplePpc(pool,options,isHybrid()?getIndex():null,heavy(options.method)?{solve:()=>findAnswer(options)}:{});
+        ? existing : samplePpc(pool,options,isHybrid()?getIndex():null,drawRuntime(options));
       previewKey=key;
     }
     return cachedPreview;
@@ -552,7 +554,7 @@ function samplingWorkspace() {
       const config={...options,method:id==='plain'?'hybrid':id,diversity:id==='plain'?0:number('diversity')};
       if(heavy(id)&&!findAnswer(config))continue;
       if(id==='adaptive'&&(options.vendiThreshold<1||draws.plain?.rows.filter(r=>r.group!=='control').length!==options.limit))continue;
-      draws[id]=samplePpc(pool,config,semantic?getIndex():null,heavy(id)?{solve:()=>findAnswer(config)}:{});
+      draws[id]=samplePpc(pool,config,semantic?getIndex():null,drawRuntime(config));
     }
     comparison=null;
     if(!comparable) return;
@@ -924,7 +926,8 @@ function samplingWorkspace() {
     submit.textContent = editing ? keep()?'Compare methods →':'Select samples →' : 'Add selection to Setup';
     $('modal').scrollTop = 0;
     fail('');
-    if (editing) updatePlan();
+    // A saved draft applies its own filters immediately after the pool loads.
+    if (editing && !(restoring && state.samplingDraft && pool.length)) updatePlan();
   }
   function drawOptions() {
     const terms=method()==='baseline' && $('sample-strategy').value==='legacy' ? null : Object.fromEntries([...$('term-inputs').querySelectorAll('textarea')].map(el=>[el.dataset.theme,el.value]));

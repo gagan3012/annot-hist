@@ -2,6 +2,18 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import r from '../src/shared/research.js';
 import sampler from '../src/shared/sampling.js';
+import hybrid from '../src/shared/hybrid.js';
+
+test('accelerated MiniLM dot products match scalar JS in input order',()=>{
+  const bytes=Buffer.from(Array.from({length:384*4},(_,i)=>(i*i+17*i+Math.floor(i/79))%256));
+  const record={vectors:bytes.toString('base64'),queries:['a','b','c','d']};
+  const {queries}=hybrid.decodePpcIndex(record,[],'de');
+  for(const a of queries)for(const b of queries){
+    const scalar=a.reduce((sum,x,i)=>sum+x*b[i],0);
+    assert.equal(a.buffer.ppcDot(a.byteOffset,b.byteOffset),scalar);
+  }
+  assert.deepEqual(structuredClone(queries),queries);
+});
 
 const item=(x,i)=>({x,doc:i,docCap:1,stratum:'all',quality:i+1});
 const items=[[3,0],[-3,0],[0,2],[0,-2],[0,.1],[0,-.1],[0,0]].map(item);
@@ -32,6 +44,15 @@ const pool=Array.from({length:24},(_,i)=>({id:'id'+i,doc:'doc'+i,row:i,language:
 const index={meta:{language:'en'},queries:[[1,0]],vectors:new Map(pool.map((row,i)=>['en-'+i+'-'+row.id,i%3===0?[0,1]:[1,0]]))};
 const opts={language:'en',from:1900,to:2025,limit:6,controls:2,seed:17,terms:{indirect:'workers'},strata:'decade',perSpeaker:1};
 const draw=(method,extra={})=>sampler.samplePpc(pool,{...opts,method,...extra},index);
+test('shared comparison cache preserves method audits and invalidates across edits',()=>{
+  const cache={};
+  for(const change of [{},{seed:72},{terms:{indirect:'region'}},{from:1995,limit:3},{perSpeaker:0}]){
+    for(const method of ['hybrid','random','baseline','coverage','dpp','adaptive','hybrid']){
+      const config={...opts,method,diversity:0,...change};
+      assert.deepEqual(sampler.samplePpc(pool,config,index,{cache}),sampler.samplePpc(pool,config,index));
+    }
+  }
+});
 test('adaptive selection preserves the exact hybrid or MMR draw on the two sides of the gate',()=>{
   const a=draw('adaptive',{vendiThreshold:1});
   assert.deepEqual(a.rows,draw('hybrid',{diversity:0}).rows);

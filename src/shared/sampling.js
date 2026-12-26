@@ -119,14 +119,15 @@ function samplePpc(pool, options, index=null, runtime={}) {
     ? (typeof module==='undefined'?ResearchSampling:require('./research.js')) : null;
   if(research&&limit&&(!index||index.meta.language!==language))throw Error('A matching embedding index is required.');
   if(method==='adaptive'&&limit){
-    const hybrid=diversity=>samplePpc(pool,{...options,method:'hybrid',diversity},index);
+    const hybrid=diversity=>samplePpc(pool,{...options,method:'hybrid',diversity},index,runtime);
     const initial=hybrid(0);
     const ids=initial.rows.filter(r=>r.group!=='control').map(r=>r.id);
     if(ids.length!==limit)throw Error('Not enough eligible candidates for the requested size.');
     const gate=research.decision(ids.map(id=>index.vectors.get(id)),options.vendiThreshold??2);
     const weight=options.diversity??0.35;
     if(!Number.isFinite(weight)||weight<0||weight>0.9)throw Error('Invalid MMR weight.');
-    const draw=gate.reranked?hybrid(weight):initial;
+    const source=gate.reranked?hybrid(weight):initial;
+    const draw={...source,semanticIndex:{...source.semanticIndex}};
     draw.options={...options,perSpeech};
     Object.assign(draw.semanticIndex,{objective:method,...gate,initialIds:ids,weight:gate.reranked?weight:0});
     return draw;
@@ -147,7 +148,16 @@ function samplePpc(pool, options, index=null, runtime={}) {
   }
   if (!Number.isInteger(n) || n<0 || n>4294967295) throw Error('Enter a valid 32-bit random seed.');
   const random = () => (n = (Math.imul(n,1664525)+1013904223)>>>0) / 4294967296;
-  const {rows,matched,decades}=eligiblePpc(pool,options);
+  // A workspace replaces its immutable pool on refresh. Keep at most one
+  // filtered frame, and never share shuffle order, counts or selected rows.
+  const cache=runtime.cache;
+  const frameKey=cache&&JSON.stringify([language,from,to,party,source,house,options.country,options.doc_type,options.granularity,terms]);
+  if(cache&&(cache.pool!==pool||cache.key!==frameKey)){
+    Object.assign(cache,{pool,key:frameKey,frame:eligiblePpc(pool,options),matches:new Map(),hybrids:new Map()});
+  }
+  const hybridKey=cache&&method==='hybrid'&&JSON.stringify(options);
+  if(hybridKey&&cache.hybrids.get(hybridKey)?.index===index)return cache.hybrids.get(hybridKey).draw;
+  const {rows,matched,decades}=cache?{...cache.frame,rows:cache.frame.rows.slice(),decades:structuredClone(cache.frame.decades)}:eligiblePpc(pool,options);
   // PPC can reuse a document ID and character offset across multiple speech rows.
   const rowKey = r=>terms && r.row!=null ? language+'-'+r.row : r.doc;
   for (let i=0;i<rows.length;i++) {
@@ -211,12 +221,17 @@ function samplePpc(pool, options, index=null, runtime={}) {
   const availability = Object.fromEntries(groups.map(group=>[group,0]));
   if (limit) for (const r of rows) {
     if (full(r) && options.method!=='random') continue;
-    const values = {};
-    const text = terms ? r.text.normalize('NFC').toLocaleLowerCase(language) : r.text;
-    for (const group of groups) {
-      const match = text.match(patterns[group]);
-      if (match) { values[group]=match[0];availability[group]++; }
+    let values=cache?.matches.get(r.text);
+    if(!values){
+      values={};
+      const text = terms ? r.text.normalize('NFC').toLocaleLowerCase(language) : r.text;
+      for (const group of groups) {
+        const match = text.match(patterns[group]);
+        if (match) values[group]=match[0];
+      }
+      cache?.matches.set(r.text,values);
     }
+    for(const group in values) availability[group]++;
     if (Object.keys(values).length) hits.set(r,values);
   }
   const quota = Object.fromEntries(groups.map((group,i)=>[group, Math.floor(limit/groups.length)+Number(i<limit%groups.length)]));
@@ -259,12 +274,17 @@ function samplePpc(pool, options, index=null, runtime={}) {
   } else if (limit && ['hybrid','coverage','dpp'].includes(options.method)) {
     if (!index || index.meta.language!==language) throw Error('Build the local semantic index for this language first.');
     const retrieve=typeof module==='undefined'?hybridCandidates:require('./hybrid.js').hybridCandidates;
-    semanticIndex=retrieve({rows,hits,full,options,index,add});
+    semanticIndex=retrieve({rows,hits,full,options,index,add,identities});
   } else {
     for(const group of groups) take(group,quota[group]);
     for(const group of groups) take(group,limit-(result.length-base));
   }
-  return {version:4,semanticIndex,availability,quota,options:{...options,perSpeech},matched,eligible:rows.length,decades,speeches:used.size,rows:result};
+  const draw={version:4,semanticIndex,availability,quota,options:{...options,perSpeech},matched,eligible:rows.length,decades,speeches:used.size,rows:result};
+  if(hybridKey){
+    if(cache.hybrids.size>=4)cache.hybrids.clear();
+    cache.hybrids.set(hybridKey,{index,draw});
+  }
+  return draw;
 }
 
 function rankedPpc(batch,review,keep) {
