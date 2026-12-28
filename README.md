@@ -2,6 +2,8 @@
 
 ## Guides
 
+- [C1 sampling evaluation](docs/c1-evaluation.md) — create blinded screening assignments, compare method yields and reproduce the automatic benchmark.
+
 - [Corpus-wide sampling](docs/full-ppc.md) — scan all five PPC configurations, rebuild the first-stage draw and compare retrieval methods.
 - [Research selectors](docs/research-selectors.md) — compare eight methods on GitHub Pages, including ordered semantic diversity and adaptive diversification. The local research server and nine-method benchmark also support QMAC.
 

@@ -302,4 +302,4 @@ function rankedPpc(batch,review,keep) {
   }).sort((a,b)=>Number(b.qualified)-Number(a.qualified)||b.score-a.score)
     .map((r,i)=>({...r,chosen:r.qualified && i<keep}));
 }
-if (typeof module !== 'undefined') module.exports = {loadBundestag,loadPpc,ppcProfiles,samplePpc,rankedPpc,cuePatterns};
+if (typeof module !== 'undefined') module.exports = {loadBundestag,loadPpc,ppcProfiles,eligiblePpc,samplePpc,rankedPpc,cuePatterns};

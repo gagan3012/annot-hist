@@ -202,6 +202,7 @@ function contextForSample(item, index) {
 }
 
 function workflowOrderLabel(direction) {
+  if (direction === 'screening') return 'C1 · Sampling evaluation only';
   if (direction === 'passes') return 'C2 then C3 · All groups and spans first, then all speech acts';
   if (direction === 'cycles') return 'Three cycles · Relevance → Groups → Speech acts';
   if (direction === 'flexible') return 'Annotator chooses';
@@ -210,7 +211,7 @@ function workflowOrderLabel(direction) {
 }
 function savedWorkflowDirection() {
   if (practice) return 'sentence-first';
-  if (cyclePreview) return 'passes';
+  if (cyclePreview) return screeningOnly()?'screening':'passes';
   if (Object.hasOwn(workflowOrders, normalizeWorkflowDirection(assignment?.workflowDirection))) return assignment.workflowDirection;
   if (Object.hasOwn(workflowOrders, normalizeWorkflowDirection(state.workflowDirection))) return state.workflowDirection;
   return assignment ? 'paragraph-first' : 'flexible';
@@ -240,7 +241,7 @@ const ordered = (items, model = schemaModel) => [...items].sort((a, b) => (model
 const hasTargetContent = (target, index) => index > 0 || target.codes.length || target.anchor || target.name.trim();
 const labeledTargets = (entry) => entry.objects.filter((item, index) => item.kind !== 'paragraph' && hasTargetContent(item, index));
 const canSkipSample = (entry) => !['null', 'none', 'skipped'].includes(entry.kind) && !labeledTargets(entry).length;
-const hasAnnotations = (entry) => Boolean(entry.kind || entry.notes?.trim() || Object.values(entry.inference || {}).some(Boolean) || entry.issues.length || labeledTargets(entry).length);
+const hasAnnotations = (entry) => Boolean(entry.kind || entry.screening || entry.notes?.trim() || Object.values(entry.inference || {}).some(Boolean) || entry.issues.length || labeledTargets(entry).length);
 function complete(entry) {
   if (entry?.kind === 'null' || entry?.kind === 'none') return true;
   if (entry?.kind !== 'coded') return false;
@@ -333,6 +334,9 @@ function render() {
   $('preview-actions').hidden = !cyclePreview;
   $('saved').hidden = Boolean(cyclePreview);
   if (cyclePreview) {
+    $('preview-actions').querySelector('.hint').textContent=screeningOnly()
+      ? 'Answer all five C1 questions for each sample. Leaving this preview discards your answers.'
+      : 'Complete C2 across all samples before starting C3. Leaving this preview discards your answers.';
     $('page-title').textContent = page === 'guide' ? 'Codebook · Cycle preview' : 'Cycle preview';
     $('leave-preview').textContent = cyclePreview.form ? 'Back to assignment' : 'Back to Setup';
   }
@@ -349,12 +353,38 @@ function render() {
 }
 
 function renderSetup() {
-  const rows = state.passages.map((item) => `<li><div><strong>${h(item.title)}</strong><small>${h(item.source)}</small></div><span class="sample-count">${unitsFor(item).length} samples</span><div class="source-previews"><button class="outline small" data-preview-passage="${h(item.id)}">Preview</button><button class="outline small" data-preview-cycles="${h(item.id)}">Preview cycles</button>${item.samplingAudit?`<button type="button" class="outline small" data-audit="${h(item.id)}" title="Download sampling audit (JSON)" aria-label="Download audit for ${h(item.title)}">Audit</button>`:''}</div></li>`).join('');
+  const rows = state.passages.map((item) => `<li><div><strong>${h(item.title)}</strong><small>${h(item.source)}</small></div><span class="sample-count">${unitsFor(item).length} samples</span><div class="source-previews"><button class="outline small" data-preview-passage="${h(item.id)}">Preview</button><button class="outline small" data-preview-cycles="${h(item.id)}">${item.samplingAudit?.screening?'Preview C1':'Preview cycles'}</button>${item.samplingAudit?`<button type="button" class="outline small" data-audit="${h(item.id)}" title="Download sampling audit (JSON)" aria-label="Download audit for ${h(item.title)}">Audit</button>`:''}</div></li>`).join('');
   const links = hosted ? hosted.assignments || [] : state.offlineAssignments || [];
   $('setup').innerHTML = `<section class="panel"><div class="panel-head"><h2>Source data <span class="badge">${state.passages.length} ${state.passages.length === 1 ? 'passage' : 'passages'}</span></h2><div class="object-tabs"><button class="outline" id="sampling">Selection and sampling</button><button class="primary" id="add-passage">+ Add data</button></div></div>
     <ul class="setup-list sources">${rows}</ul></section>
     <section class="panel"><div class="panel-head"><h2>Assignments</h2>${hosted ? `<div class="object-tabs"><small class="hint" id="progress-checked">Last checked ${lastProgressCheck.toLocaleTimeString()}</small><button class="outline small" id="refresh-assignments" ${refreshingAssignments ? 'disabled' : ''}>Refresh progress</button></div>` : ''}</div><div class="setup-actions"><p>${hosted ? 'Create a private link for each annotator. Select Refresh progress to see the latest saved responses. Preview or download the latest work at any stage.' : 'Send an individual HTML copy to each annotator. Import their returned JSON to see progress and download responses.'}</p><div class="object-tabs"><button class="primary" id="share-copy">${hosted ? 'Create assignment link' : 'Create annotator copy'}</button><button class="outline" id="edit-schema">Edit schema</button>${hosted ? '' : '<button class="outline" id="import-offline-responses">Import returned JSON</button><input type="file" id="offline-responses-file" accept=".json,application/json" hidden>'}</div><p class="hint" id="assignment-status" role="status" hidden></p>
     <div id="assignment-list">${assignmentRows(links)}</div></div></section><section id="agreement" class="panel"></section>`;
+  const pooled=state.passages.filter(p=>p.samplingAudit?.screening).reverse();
+  const sources=[...pooled,...state.passages.filter(p=>!p.samplingAudit?.screening)];
+  $('setup').insertAdjacentHTML('afterbegin',`<section class="panel c1-setup" aria-labelledby="c1-title">
+    <div><h2 id="c1-title">C1 · Sampling evaluation</h2>
+      <p class="hint">Screen sentences for relevance, bias, insinuation, group reference and context. Create a blinded pool to compare sampling methods.</p></div>
+    <button class="outline" type="button" id="c1-pool">Create C1 pool</button>
+    <label class="field">Screening material<select id="c1-source">${sources.map((item,i)=>`<option value="${h(item.id)}"${item.id===(pooled[0]?.id||passageId)?' selected':''}>${item.samplingAudit?.screening?'Pool '+(pooled.length-i)+' · ':''}${h(item.title)} · ${unitsFor(item).length} samples</option>`).join('')}</select></label>
+    <div class="object-tabs"><button class="outline" type="button" id="c1-preview">Preview C1</button><button class="primary" type="button" id="c1-assign">Set up C1 assignment</button></div>
+    <small class="hint" id="c1-info" role="status"></small>
+    <div id="c1-followup" class="object-tabs" hidden><button class="outline small" id="c1-passes" type="button">Assign same pool for C2 and C3</button>
+      <small class="hint">Compare saved labels in Assignments → Preview annotations on the C1 response.</small></div>
+  </section>`);
+  const material=() => sources.find(p=>p.id===$('c1-source').value);
+  $('c1-source').onchange=()=>{
+    const key=material()?.samplingAudit?.screening;
+    $('c1-info').textContent=key
+      ? Object.keys(key.methods).length+' methods · '+(key.ids.length-key.controls.length)+' unique candidates · '+key.controls.length+' controls'
+      : 'Passage screening only. Method scores require a C1 pool.';
+    $('c1-preview').disabled=$('c1-assign').disabled=!material();
+    $('c1-followup').hidden=!key;
+  };
+  $('c1-source').onchange();
+  $('c1-preview').onclick=()=>startCyclePreview([material()],{screening:true,iteration:1,criteria:c1Criteria,changes:'',mapping:{}});
+  $('c1-assign').onclick=()=>createAnnotatorCopy(material(),true);
+  $('c1-passes').onclick=()=>createAnnotatorCopy(material(),false);
+  $('c1-pool').onclick=()=>samplingWorkspace(true);
   setupAgreement(links);
   if (!hosted && !offlineProgressMigrated) void migrateOfflineProgress(links);
 }
@@ -364,7 +394,7 @@ function assignmentProgressView({workflowDirection, total, finished, passCounts,
   const bar = (label, count) => `<div class="assignment-meter"><span>${label}</span>
     <progress aria-label="${label} saved" max="${Number(total)}" value="${Number(count) || 0}"></progress>
     <span>${Number(count) || 0} / ${Number(total)}</span></div>`;
-  const meters = cycles.length ? cycles.map(key => bar(key, passCounts?.[key])).join('') : bar('Samples',finished);
+  const meters = cycles.length ? cycles.map(key => bar(key, passCounts?.[key])).join('') : bar(workflowDirection==='screening'?'C1':'Samples',finished);
   return `<div class="assignment-progress">${meters}
     ${lastSaved ? `<small>Last saved ${h(new Date(lastSaved).toLocaleString())}</small>` : ''}</div>`;
 }
@@ -725,6 +755,13 @@ const practiceSchema = {
 };
 
 function showTutorial() {
+  if(screeningOnly()){
+    dialog('C1 · Sampling evaluation',`<p>${h(currentCyclePlan().criteria)}</p>
+      <p>Read the original statement and its context. Rate relevance separately from the presence of bias. A relevant example may challenge a stereotype.</p>
+      <p>Answer all five questions. Choose Uncertain when the evidence is ambiguous. Save and Next moves to the next unfinished sentence.</p>`,
+      'Begin screening',()=>{try{localStorage.setItem(tutorialKey,'1');}catch{}});
+    return;
+  }
   $('quick-start').focus({preventScroll: true});
   const {text, source} = practicePassage;
   const [before, after] = text.split(practicePhrase);
@@ -863,11 +900,11 @@ function startInterfaceTour() {
       ['#passage-search', 'Find a passage', 'Search by title or use the panel button to make more space for reading.'],
       ['.modern-wording', 'Compare wording', 'Use the modern version for interpretation. Select evidence in the original statement.'],
       ['.unit-bar', 'Move between samples', 'Save and Next saves before advancing. Use Previous or enter a number and choose Go to revisit a sample.'],
-      ['#cycle-panel', 'Three screenings per sample', 'Assess relevance, identify groups and spans, then review speech acts. Save each cycle before moving to the next.'],
+      screeningOnly()?['#cycle-panel','C1 · Sampling evaluation','Judge relevance and answer each question independently using the original statement and context.']:['#cycle-panel', 'Three screenings per sample', 'Assess relevance, identify groups and spans, then review speech acts. Save each cycle before moving to the next.'],
       ['.workflow-modes', 'Choose what to label', 'Choose Sentence for the whole sentence. Highlight specific words in the text to switch to Span.'],
       ['.category-groups', 'Find a label', 'Open a category to see its labels. After choosing a mode you can also search by label or code.'],
       ['.line-review', 'Check your annotations', 'Review the labels attached to the whole sample and each highlighted phrase here.'],
-      ['.sample-actions', 'Save your work', isPassWorkflow() ? 'Save stays here. Save and Next finds unfinished samples across all passages. C3 opens once all C2 responses are saved.' : cycleId() ? 'Save keeps this screening open. Save and Next saves and advances to the next cycle or sample.' : practice ? 'Use Save to review your practice or Save and Next to leave the example.' : 'Save stays here. Save and Next saves before advancing. Irrelevant records no relevant group. Skip leaves the sample unlabeled.'],
+      ['.sample-actions', 'Save your work', screeningOnly()?'Save and Next finds the next unscreened sentence. This assignment ends after C1.':isPassWorkflow() ? 'Save stays here. Save and Next finds unfinished samples across all passages. C3 opens once all C2 responses are saved.' : cycleId() ? 'Save keeps this screening open. Save and Next saves and advances to the next cycle or sample.' : practice ? 'Use Save to review your practice or Save and Next to leave the example.' : 'Save stays here. Save and Next saves before advancing. Irrelevant records no relevant group. Skip leaves the sample unlabeled.'],
       ['#guide-tab', 'Look up a definition', 'Search the codebook for categories, codes and descriptions.'],
       ['#export', 'Download responses', 'Export your annotations as CSV or JSON. For an offline assignment, return the entire collection as JSON.']
     ],
@@ -1235,6 +1272,7 @@ function resetSampleProgress() {
 }
 
 function hasNextReview() {
+  if(screeningOnly())return Boolean(nextInPass('C1'));
   if (isPassWorkflow()) return cycleId() === 'C2' || Boolean(nextInPass('C3'));
   return (cycleId() && cycleId() !== 'C3') || Boolean(adjacentSample(1));
 }
@@ -1336,7 +1374,7 @@ function exportData(scope, returned = null) {
   const collection = returned?.assignment.passages || state.passages;
   const savedDirection = returned ? returned.assignment.workflowDirection || returned.workflowDirection || 'paragraph-first' : savedWorkflowDirection();
   const direction = normalizeWorkflowDirection(savedDirection);
-  const cyclePlan = direction === 'cycles' || direction === 'passes' ? copy.schema.cyclePlan : null;
+  const cyclePlan = ['screening','cycles','passes'].includes(direction) ? copy.schema.cyclePlan : null;
   const selected = scope === 'passage' ? [passage()] : collection;
   const passages = selected.map((item) => {
     const sourceUnits = unitsFor(item);
@@ -1344,6 +1382,7 @@ function exportData(scope, returned = null) {
     function exportEntry(entry) {
       return {
         decision: entry.kind || null,
+        ...(entry.screening?{screening:entry.screening}:{}),
         issues: entry.issues,
         notes: entry.notes || '',
         ...(entry.inference ? {inference:entry.inference} : {}),
@@ -1407,8 +1446,8 @@ function exportData(scope, returned = null) {
 
 const filenamePart = (value) => value.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 48) || 'annotation';
 
-function createAnnotatorCopy() {
-  const passages = state.passages.map((item) => `<label class="check-field"><input name="passage" type="checkbox" value="${h(item.id)}" ${item.id === passageId ? 'checked' : ''}>${h(item.title)} <span class="hint">(${unitsFor(item).length})</span></label>`).join('');
+function createAnnotatorCopy(source=passage(),screening=Boolean(source?.samplingAudit?.screening)) {
+  const passages = state.passages.map((item) => `<label class="check-field"><input name="passage" type="checkbox" value="${h(item.id)}" ${item.id === source?.id ? 'checked' : ''}>${h(item.title)} <span class="hint">(${unitsFor(item).length})</span></label>`).join('');
   const categories = schema.map(([section, title]) => `<label class="check-field"><input name="section" type="checkbox" value="${section}" checked>${h(title)}</label>`).join('');
   dialog(hosted ? 'Create assignment link' : 'Create annotator copy', `<p>${cloud ? 'The email identifies the assignment for future migration. Anyone with the link and its generated password can open it. Share them separately.' : hosted ? 'The annotator signs in with the email you enter here.' : 'Choose <strong>Create assignment link</strong> to send a browser link and track progress in the hosted workspace. For offline work, choose <strong>Download HTML copy</strong> and make one copy per annotator.'}</p>
     <label class="field">${hosted ? 'Assignment' : 'Copy'} name<input name="name" maxlength="120" placeholder="e.g. Pilot batch 1"></label>
@@ -1417,7 +1456,7 @@ function createAnnotatorCopy() {
       <option value="" selected disabled>Choose a language</option>
       ${Object.entries(assignmentLanguages).map(([code, label]) => `<option value="${code}">${code} · ${label}</option>`).join('')}
     </select></label>
-    <label class="field">Annotation workflow<select name="workflow" required>${['passes', 'flexible', 'sentence-first', 'span-first'].map((direction) => `<option value="${direction}">${workflowOrderLabel(direction)}</option>`).join('')}</select></label>
+    <label class="field">Annotation workflow<select name="workflow" required>${['passes', 'screening', 'flexible', 'sentence-first', 'span-first'].map((direction) => `<option value="${direction}">${workflowOrderLabel(direction)}</option>`).join('')}</select></label>
     <fieldset class="copy-options"><legend>Evaluation mode</legend>
       <label class="check-field"><input type="checkbox" name="evaluate">Offer an optional post-task survey in English</label>
       <p class="hint">SUS, Raw NASA-TLX and HistoBias satisfaction. Ratings are linked to the assignment.</p>
@@ -1427,7 +1466,7 @@ function createAnnotatorCopy() {
     <fieldset class="copy-options copy-categories"><legend>Categories to annotate</legend>${categories}</fieldset>
     <p class="hint" id="copy-status" role="status">The ${hosted ? 'assignment' : 'copy'} includes the selected source text and categories.</p>`, hosted ? 'Create link' : 'Download HTML copy', (options) => {
     const selected = new Set(options.getAll('passage'));
-    const sections = options.getAll('section');
+    const sections = options.get('workflow')==='screening'?schema.map(([id])=>id):options.getAll('section');
     const language = options.get('language');
     if (!Object.hasOwn(assignmentLanguages, language)) {
       $('copy-status').textContent = 'Choose an assignment language.';
@@ -1445,6 +1484,14 @@ function createAnnotatorCopy() {
         id: item.id, title: item.title, source: item.source, text: item.text, segmentation: item.segmentation, sampleUnits: unitsFor(item),
       })),
     };
+    if(workflowDirection==='screening'){
+      const plan=cyclePlanFrom(options,sections);
+      if(!plan.criteria){$('copy-status').textContent='Enter relevance criteria.';return false;}
+      if(state.passages.some(item=>selected.has(item.id)&&item.samplingAudit?.config&&item.samplingAudit.config!==language)){
+        $('copy-status').textContent='Choose the language of the selected pool.';return false;
+      }
+      payload.schema={...schemaDefinition,cyclePlan:plan};
+    }
     if (workflowDirection === 'passes') {
       const plan = cyclePlanFrom(options, sections);
       if (!validCyclePlan(plan, sections)) {
@@ -1470,8 +1517,8 @@ function createAnnotatorCopy() {
     const html = offlineTemplate.replace(marker, (_, start) => start + encoded);
     downloadFile(new Blob([html], {type: 'text/html;charset=utf-8'}), `histobias-${language}-${filenamePart(name)}-${payload.id.slice(0, 8)}.html`);
   });
-  if (passage()?.samplingAudit) $('modal').querySelector('[name=language]').value=passage().samplingAudit.config;
-  setupCycleOptions();
+  if (source?.samplingAudit) $('modal').querySelector('[name=language]').value=source.samplingAudit.config;
+  setupCycleOptions(screening);
   if (!hosted) addHostedLinkOption();
 }
 
@@ -1515,7 +1562,7 @@ function addAssignmentEmail(item, url, passwordAccess) {
   const signIn = passwordAccess
     ? 'Enter the assignment password I’ll share separately. Please keep the link and password private.'
     : 'Sign in with ' + item.email + ' to access your assignment.';
-  const instructions = item.workflowDirection === 'passes'
+  const instructions = item.workflowDirection === 'screening'?'Complete the five C1 screening questions for each sample.\n\n':item.workflowDirection === 'passes'
     ? 'Complete C2 for all samples first. C3 opens once you’ve saved every C2 response.\n\n' : '';
   const message = `Hello,
 
@@ -1676,7 +1723,7 @@ async function importOfflineResponses(file) {
     if (previous && (previous.passages.length !== passages.length || previous.passages.some((expected) => !passages.some(({id, count}) => id === expected.id && count === expected.count)))) {
       throw new Error('Ask the annotator to download responses for the entire collection.');
     }
-    if (['cycles', 'passes'].includes(previous?.workflowDirection) && (data.workflowDirection !== previous.workflowDirection || previous.iteration !== data.cyclePlan?.iteration)) {
+    if (['cycles', 'passes','screening'].includes(previous?.workflowDirection) && (data.workflowDirection !== previous.workflowDirection || previous.iteration !== data.cyclePlan?.iteration)) {
       throw new Error('The returned file does not match the assigned iteration.');
     }
     if (data.language && (typeof data.language !== 'string' || !Object.hasOwn(assignmentLanguages, data.language))) throw new Error('Unknown assignment language.');
@@ -1723,10 +1770,46 @@ function responseDetails(item, entry) {
       parts.push(`<span class="chip">${h(label.value || label.code)}</span> ${evidence}`);
     }
   }
+  for(const [k,[label]] of Object.entries(screeningFields))if(entry.screening?.[k])parts.push(h(label)+' · '+h(entry.screening[k]));
   if (entry.notes) parts.push('<strong>Notes</strong> ' + h(entry.notes));
   for (const [key,title] of Object.entries(inferenceFields)) if (entry.inference?.[key]) parts.push('<strong>'+title+'</strong> '+h(entry.inference[key]));
   for (const issue of entry.issues || []) parts.push('<strong>' + h(issue.rule) + '</strong> ' + h(issue.note));
   return parts.map(part => '<p>' + part + '</p>').join('');
+}
+
+function annotationCheck(first,ids){
+  const pools=state.passages.filter(p=>ids.has(p.id));
+  const choices=(hosted?.assignments||state.offlineAssignments||[]).filter(a=>a.workflowDirection==='passes'&&
+    (hosted||a.received)&&(!a.language||a.language===first.language));
+  const box=$('c1-check');
+  if(!choices.length){
+    box.textContent='To check screening against annotations, assign this pool for C2 and C3 in Setup and collect the responses.';
+    return;
+  }
+  box.innerHTML=`<h3>Check C1 against annotation</h3>
+    <label class="field">Pool<select id="check-pool">${pools.map((p,i)=>`<option value="${i}">${h(p.title)} · ${h(p.id.slice(0,6))}</option>`).join('')}</select></label>
+    <label class="field">C2 and C3 assignment<select id="check-passes">${choices.map((a,i)=>`<option value="${i}">${h([a.name,a.annotatorName||a.assignee||a.email,a.id.slice(0,6)].filter(Boolean).join(' · '))}</option>`).join('')}</select></label>
+    <button type="button" class="outline small" id="check-run">Compare saved annotations</button>
+    <div role="status" id="check-result"></div>`;
+  const result=$('check-result'),button=$('check-run');
+  box.onchange=()=>result.replaceChildren();
+  button.onclick=async()=>{
+    const source=pools[$('check-pool').value],choice=choices[$('check-passes').value];
+    const fields=box.querySelectorAll('button,select');
+    fields.forEach(el=>el.disabled=true);
+    result.textContent='Loading saved annotations…';
+    try{
+      const second=await readAdminResponses(choice.id);
+      if(!box.isConnected)return;
+      const scores=compareScreening(source,first,second).map(r=>({pool:source.id,c1:first.copyId,passes:second.copyId,...r}));
+      result.innerHTML=`<p class="hint">Only sentences saved in all three cycles count. C2 evidence means a group span or a group label. Missed means C1 marked the sentence irrelevant despite C2 evidence. A group mention alone does not imply bias.</p>
+        <div class="preview-table"><table><thead><tr><th>Method</th><th>Paired</th><th>C1 relevant</th><th>C2 evidence</th><th>Missed</th><th>C3 labels</th><th>Othering</th><th>C2 yield</th></tr></thead>
+        <tbody>${scores.map(r=>`<tr><td>${h(source.samplingAudit.screening.names[r.method]||'Controls')}</td><td>${r.paired} / ${r.total}</td><td>${r.relevant}</td><td>${r.c2Groups}</td><td>${r.missedGroups}</td><td>${r.c3Labels}</td><td>${r.othering??'N/A'}</td><td>${r.groupYield==null?'Pending':(100*r.groupYield).toFixed(1)+'%'}</td></tr>`).join('')}</tbody></table></div>
+        <button type="button" class="outline small" id="check-csv">Download paired scores</button>`;
+      $('check-csv').onclick=()=>downloadFile(new Blob([encodeCsv(Object.keys(scores[0]),scores.map(r=>Object.values(r)))],{type:'text/csv;charset=utf-8'}),'c1-annotations.csv');
+    }catch(e){result.textContent=e.message;}
+    finally{fields.forEach(el=>el.disabled=false);}
+  };
 }
 
 function previewResponses(data) {
@@ -1755,14 +1838,26 @@ function previewResponses(data) {
   }
   const started = rows.filter(row => row.started);
   const labels = columns.map(id => '<th>' + (id ? id + ' · ' + cycleTitles[id] : 'Annotations') + '</th>').join('');
+  const evaluations=data.workflowDirection==='screening'?data.passages.flatMap(item=>{
+    const source=state.passages.find(p=>p.id===item.id);
+    const key=source?.samplingAudit?.screening;
+    if(!key||source.text!==item.text||key.ids.length!==item.units.length||
+      item.units.some((unit,i)=>unit.metadata?.candidate_id!==key.ids[i]))return [];
+    return screeningScores(key,item.annotations.A?.sentences||[]).map(row=>({passage:item.id,...row}));
+  }):[];
+  const scores=evaluations.length?`<h3>C1 · Sampling evaluation</h3><p class="hint">Each saved judgment counts once per method that retrieved the sentence. Yield is relevant divided by all candidates and appears after complete screening. Uncertain judgments stay in the denominator.</p>
+    <div class="preview-table"><table><thead><tr><th>Pool</th><th>Method</th><th>Saved</th><th>Relevant</th><th>Uncertain</th><th>Implicit bias</th><th>Insinuation</th><th>Yield</th></tr></thead><tbody>${evaluations.map(r=>`<tr><td>${h(state.passages.find(p=>p.id===r.passage).title)}</td><td>${h(state.passages.find(p=>p.id===r.passage).samplingAudit.screening.names[r.method]||'Controls')}</td><td>${r.saved} / ${r.total}</td><td>${r.relevant}</td><td>${r.uncertain}</td><td>${r.implicit}</td><td>${r.insinuation}</td><td>${r.yield==null?'Pending':(100*r.yield).toFixed(1)+'%'}</td></tr>`).join('')}</tbody></table></div>
+    <button type="button" id="screening-csv" class="outline small">Download method scores</button><section id="c1-check" class="setup-actions"></section>`:'';
   dialog('Annotation preview', `<div><strong>${h(assignmentTitle(data.copyName, data.language))}</strong> · ${h(data.annotatorName || data.annotatorEmail || data.assignedAnnotator)}
     <p class="hint">Read only · ${summary.finished} of ${summary.total} samples complete. Drafts may change.</p></div>
-    ${data.evaluation ? `<div>Evaluation · ${h(data.evaluation.condition)} · SUS ${h(data.evaluation.sus)} / 100 · Raw NASA-TLX ${Number(data.evaluation.rawTlx).toFixed(1)} / 100 · Overall satisfaction ${h(data.evaluation.ratings?.q11)}
+    ${scores}${data.evaluation ? `<div>Evaluation · ${h(data.evaluation.condition)} · SUS ${h(data.evaluation.sus)} / 100 · Raw NASA-TLX ${Number(data.evaluation.rawTlx).toFixed(1)} / 100 · Overall satisfaction ${h(data.evaluation.ratings?.q11)}
       <button type="button" class="outline small" id="survey-csv">Evaluation CSV</button></div>` : ''}
     <div class="object-tabs"><label class="check-field"><input type="checkbox" id="include-unstarted" ${!started.length ? 'checked' : ''}>Show untouched samples</label>
       <button type="button" class="outline small" id="preview-csv">Download CSV</button>
       <button type="button" class="outline small" id="preview-json">Download JSON</button></div>
     <div class="preview-table"><table><thead><tr><th>Source text</th>${labels}</tr></thead><tbody id="response-rows"></tbody></table></div>`, 'Close', () => {});
+  if(evaluations.length)$('screening-csv').onclick=()=>downloadFile(new Blob([encodeCsv(Object.keys(evaluations[0]),evaluations.map(r=>Object.values(r)))],{type:'text/csv;charset=utf-8'}),'c1-'+filenamePart(data.copyId)+'.csv');
+  if(evaluations.length)annotationCheck(data,new Set(evaluations.map(r=>r.passage)));
   const toggle = $('include-unstarted');
   if (data.evaluation) $('survey-csv').onclick = () => downloadEvaluation(data);
   toggle.disabled = !started.length;
@@ -1808,6 +1903,7 @@ function responsesCsv(data) {
   ];
   if (data.cyclePlan) headers.push('Iteration', 'Guideline changes', 'Schema version', 'Cycle', 'Cycle saved', 'Saved at', 'Group spans', 'Group span offsets');
   if (data.workflowDirection === 'passes') headers.push('Show C2 context in C3');
+  if(data.workflowDirection==='screening')headers.push('Relevance criteria',...Object.values(screeningFields).map(([name])=>name));
   if (data.workflowDirection === 'cycles') headers.push('Relevance criteria');
   const fields = Object.keys(wp3Fields).filter(key => data.passages.some(item => item.units?.some(unit => unit.metadata?.[key])));
   headers.push(...fields.map(key => wp3Fields[key]));
@@ -1831,6 +1927,7 @@ function responsesCsv(data) {
             sentence.saved, sentence.savedAt, (sentence.groupSpans || []).map(({start, end}) => item.text.slice(start, end)).join(' | '),
             (sentence.groupSpans || []).map(({start, end}) => start + ':' + end).join(' | ')] : []),
           ...(data.workflowDirection === 'passes' ? [data.cyclePlan?.showC2Context !== false] : []),
+          ...(data.workflowDirection==='screening'?[data.cyclePlan.criteria,...Object.keys(screeningFields).map(k=>sentence.screening?.[k])]:[]),
           ...(data.workflowDirection === 'cycles' ? [data.cyclePlan?.criteria || ''] : []),
           ...fields.map(key => sentence.unitType === 'paragraph' ? '' : item.units[sentence.index]?.metadata?.[key]),
           ...(includeInference ? Object.keys(inferenceFields).map(key=>sentence.inference?.[key]) : []),

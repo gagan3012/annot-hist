@@ -10,6 +10,7 @@
     "vectors:pack": "node scripts/pack-supabase-ppc.cjs",
     "compare:corpus": "node scripts/compare-corpus.cjs",
     "compare:research": "node scripts/benchmark-research.cjs",
+    "evaluate:c1": "node scripts/evaluate-c1.cjs",
     "sampling": "node scripts/build-offline.cjs && node scripts/rank-ppc.cjs --serve",
     "test": "node --test",
     "start": "node src/server/hosted.mjs"

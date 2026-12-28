@@ -85,6 +85,11 @@ function assignmentFrom(body) {
       !workflowDirections.has(workflowDirection) || !schema ||
       !Array.isArray(sections) || !sections.length || sections.some((section) => !categoryIds.has(section)) ||
       !Array.isArray(passages) || !passages.length || !passages.every(validPassage) || new Set(passages.map(({id}) => id)).size !== passages.length) return null;
+  if(workflowDirection==='screening'){
+    const criteria=body.schema?.cyclePlan?.criteria;
+    if(typeof criteria!=='string'||!criteria.trim()||criteria.length>1500)return null;
+    schema.cyclePlan={screening:true,iteration:1,changes:'',criteria:criteria.trim(),mapping:{}};
+  }
   if (workflowDirection === 'cycles' || workflowDirection === 'passes') {
     const plan = body.schema?.cyclePlan;
     if (!validCyclePlan(plan, sections)) return null;

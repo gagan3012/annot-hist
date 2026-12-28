@@ -24,7 +24,42 @@ test('classic progress remains independent of cycle progress', () => {
   assert.equal(workflow.validCyclePlan({...cyclePlan, showC2Context: 'false'}, sections), false);
 });
 
-for (const workflowDirection of ['passes', 'cycles']) test(workflowDirection + ' counts only fully screened samples', async t => {
+test('C1 comparisons use the same annotated units, excluding incomplete passes and negative labels',()=>{
+  const units=['a','b','c'].map((candidate_id,i)=>({start:i,end:i+1,paragraph:i,metadata:{candidate_id}}));
+  const source={id:'p',text:'abc',sampleUnits:units,samplingAudit:{screening:{ids:['a','b','c'],methods:{keyword:['a','b'],random:['a','c']},controls:[],language:'en'}}};
+  const data=(workflowDirection,sentences)=>({workflowDirection,language:'en',categories:['1.1'],schema:{categories:[{id:'1.1',labels:[{code:'wp3.reference.implicit'}]}]},
+    passages:[{id:'p',text:'abc',units,annotations:{A:{sentences}}}]});
+  const first=data('screening',units.map((_,index)=>({index,cycle:'C1',saved:true,decision:index?'relevant':'irrelevant',
+    screening:{group:'Absent',bias:'Absent',insinuation:'Absent',context:'Yes'}})));
+  const second=data('passes',units.flatMap((_,index)=>[
+    {index,cycle:'C2',saved:true,objects:[{codes:[{decision:'label',code:index?'wp3.reference.absent':'wp3.reference.implicit'}]}]},
+    {index,cycle:'C3',saved:index!==2,objects:[{codes:[{decision:'none',code:'none:2.3'}]}]}
+  ]));
+  const [a,b]=workflow.compareScreening(source,first,second);
+  assert.equal(a.missedGroups,1);assert.equal(a.c2Groups,1);assert.equal(a.groupYield,.5);
+  assert.equal(a.c3Labels,0);assert.equal(a.implicitGroup,1);assert.equal(a.insinuation,null);
+  assert.equal(b.paired,1);assert.equal(b.groupYield,null);
+  second.passages[0].units=[...units].reverse();
+  assert.throws(()=>workflow.compareScreening(source,first,second),/exact C1 pool/);
+});
+
+test('C1 pools, blinds and reuses judgments with independent controls',()=>{
+  const control={id:'z',group:'control'};
+  const draws={one:{rows:[control,{id:'a'},{id:'b'}]},two:{rows:[control,{id:'b'},{id:'c'}]}};
+  const {key,rows}=workflow.screeningPool(draws,9);
+  assert.equal(rows.length,4);
+  assert.deepEqual(key.ids,workflow.screeningPool({two:draws.two,one:draws.one},9).key.ids);
+  assert.throws(()=>workflow.screeningPool({...draws,bad:{rows:[]}},9));
+  const screening={bias:'Implicit',group:'Implicit',insinuation:'Present',context:'Yes'};
+  const entries=key.ids.map((id,index)=>({cycle:'C1',index,saved:id!=='c',decision:id==='b'?'relevant':'uncertain',screening}));
+  const [a,b,c]=workflow.screeningScores(key,entries);
+  assert.equal(a.yield,.5);assert.equal(a.uncertain,1);
+  assert.equal(b.relevant,1);assert.equal(b.yield,null);
+  assert.equal(c.total,1);assert.equal(c.yield,0);
+  assert.equal(workflow.screeningComplete({kind:'relevant',screening:{...screening,group:''}}),false);
+});
+
+for (const workflowDirection of ['passes', 'cycles','screening']) test(workflowDirection + ' counts only fully screened samples', async t => {
   const dataDir = await mkdtemp(join(tmpdir(), 'histobias-cycles-'));
   const email = 'tester@example.org';
   const origin = 'https://test.example.org';
@@ -44,7 +79,8 @@ for (const workflowDirection of ['passes', 'cycles']) test(workflowDirection + '
     assert.ok(response.ok, JSON.stringify(data));
     return data;
   };
-  const plan = workflowDirection === 'passes' ? {...cyclePlan, showC2Context: false} : cyclePlan;
+  const plan = workflowDirection === 'screening'?{screening:true,criteria:'Study groups',iteration:1,changes:'',mapping:{}}:
+    workflowDirection === 'passes' ? {...cyclePlan, showC2Context: false} : cyclePlan;
   const {id} = await request('/api/assignments', 'POST', {name: 'Pilot', language: 'tr', email, sections, passages,
     schema: {...schemas.defaultSchema, cyclePlan: plan}, workflowDirection});
   const cycles = {};
@@ -55,10 +91,10 @@ for (const workflowDirection of ['passes', 'cycles']) test(workflowDirection + '
     const [status] = await request('/api/assignments');
     const partial = await request('/api/assignments/' + id + '/responses');
     assert.deepEqual(partial.readings.p.A, draft);
-    assert.equal(status.iteration, 2);
+    assert.equal(status.iteration, plan.iteration);
     assert.equal(status.passCounts[phase], 1);
     assert.ok(Date.parse(status.lastSaved));
-    assert.equal(status.finished, phase === 'C3' ? 1 : 0);
+    assert.equal(status.finished, phase === 'C3'||workflowDirection==='screening' ? 1 : 0);
   }
   const response = await request('/api/assignments/' + id + '/responses');
   assert.equal(response.assignment.language, 'tr');

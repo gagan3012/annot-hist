@@ -123,7 +123,7 @@ export async function openHostedStore(dataDir) {
       const units = findUnits.all(id).map(({id, sample_units}) => ({id, sampleUnits: JSON.parse(sample_units)}));
       const progress = assignmentProgress(units, (passageId) => state.readings?.[passageId]?.A, direction || state.workflowDirection || 'paragraph-first');
       const counts = {};
-      if (['passes','cycles'].includes(direction)) {
+      if (['passes','cycles','screening'].includes(direction)) {
         for (const cycle of workflow.workflowOrders[direction]) {
           counts[cycle] = units.reduce((sum, passage) => sum + passage.sampleUnits.filter((_, index) =>
             state.readings?.[passage.id]?.A?.sampleWorkflow?.[index]?.cycles?.[cycle]?.saved === true).length, 0);

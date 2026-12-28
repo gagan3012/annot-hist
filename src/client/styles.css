@@ -302,6 +302,19 @@ h1 { font-size: clamp(1.65rem,3vw,2.1rem); margin: 0 0 .45rem; }
 .panel-head h2 { margin: 0; letter-spacing: -.025em; }
 .badge { font-weight: 550; border-radius: 99px; font-size: .78rem; }
 .setup-grid { gap: 22px; }
+.c1-setup {grid-column:1/-1;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:14px 24px;padding:20px;align-items:end;}
+.c1-setup h2,.c1-setup p {margin:0;}
+.c1-setup p {margin-top:5px;}
+.c1-setup .field,.c1-setup select {min-width:0;width:100%;margin:0;}
+.c1-setup > button {justify-self:end;align-self:center;}
+#c1-info {grid-column:1/-1;}
+.c1-config {display:flex;flex-wrap:wrap;align-items:center;gap:12px;padding:14px 16px;background:var(--cream);border-radius:12px;margin-bottom:16px;}
+.c1-config > div {flex:1 1 320px;}
+.c1-config p {margin:4px 0 0;}
+@media(max-width:800px){
+  .c1-setup {grid-template-columns:minmax(0,1fr);padding:16px;}
+  .c1-setup > button {justify-self:start;}
+}
 .setup-grid h2 .badge { margin-left: .5rem; color: var(--green); background: var(--soft-green); }
 .sources li { display: grid; grid-template-columns: minmax(0,1fr) auto auto; gap: 1.3rem; padding: 16px 20px; }
 .sources li:hover { background: #fafaff; }
@@ -506,6 +519,11 @@ dialog:has(#cycle-settings:not([hidden])) { width: min(590px, calc(100% - 24px))
 .relevance { display: grid; gap: .5rem; }
 .relevance button { text-align: left; padding: .8rem; font-size: .95rem; }
 .relevance button[aria-pressed="true"]::after { content: "✓"; float: right; }
+.c1-question { margin-top: .8rem; }
+.c1-question .relevance, #cycle-panel:has(.c1-question) > .relevance { display:flex; flex-wrap:wrap; gap:.35rem; margin-top:.35rem; }
+.c1-question .relevance button, #cycle-panel:has(.c1-question) > .relevance button { padding:.45rem .65rem; font-size:.85rem; }
+#cycle-panel .relevance button[aria-pressed="true"] { background:var(--soft-green); color:var(--green); border-color:currentColor; }
+#screening-tools { padding:1rem; display:grid; gap:.75rem; }
 
 #cycle-error:empty { display: none; }
 #cycle-error { color: #b42345; }

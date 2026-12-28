@@ -1,5 +1,7 @@
 // A cycle assignment stores independent responses under the same sample index.
 let cyclePreview = null;
+const c1Criteria='Select Relevant when the statement gives evidence for annotating a social group or an inferred group reference in C2, or a group-related speech act in C3. Include neutral portrayals and counterexamples. A keyword alone is insufficient. Select Irrelevant when neither applies, or Uncertain when context is ambiguous.';
+function screeningOnly(){return !practice && Boolean(cyclePreview?cyclePreview.plan.screening:assignment?.workflowDirection==='screening');}
 const cycleTitles = {C1: 'Relevance', C2: 'Groups & spans', C3: 'Speech acts'};
 const relevanceChoices = {relevant: 'Relevant', irrelevant: 'Irrelevant', uncertain: 'Uncertain', criteria_missing: 'Not assessed · Criteria missing'};
 
@@ -8,12 +10,14 @@ function currentCyclePlan() {
 }
 
 function cyclePlanFrom(options, sections) {
+  if(options.get('workflow')==='screening')return {screening:true,iteration:1,changes:'',criteria:options.get('criteria').trim(),mapping:{}};
   return {iteration: Number(options.get('iteration')), showC2Context: options.has('showC2Context'), changes: options.get('changes').trim(),
     mapping: Object.fromEntries(sections.map(id => [id, options.get('map-' + id)]))};
 }
 
 function previewSourceCycles(id) {
   const item = state.passages.find(p => p.id === id);
+  if(item.samplingAudit?.screening)return startCyclePreview([item],{screening:true,iteration:1,criteria:c1Criteria,changes:'',mapping:{}});
   const sections = schema.map(([section]) => section);
   const mapping = Object.fromEntries(sections.map(section => [section, section.startsWith('1.') ? 'C2' : 'C3']));
   const plan = {iteration: 1, changes: '', mapping};
@@ -67,13 +71,14 @@ function showCycleData() {
   const rows = preview.passages.map((item, passageIndex) => {
     const draft = preview.readings[item.id]?.[reader];
     const samples = unitsFor(item).map(({start, end, paragraph}, index) => {
-      const cells = workflowOrders.passes.map(id => {
+      const cells = (plan.screening?workflowOrders.screening:workflowOrders.passes).map(id => {
         const response = draft?.units[index]?.[id];
         const saved = draft?.sampleWorkflow?.[index]?.cycles?.[id]?.saved;
         const labels = response?.objects.flatMap(target => target.codes.map(label => {
           const quote = target.anchor ? ' · “' + item.text.slice(target.anchor.start, target.anchor.end) + '”' : '';
           return labelName(label) + quote;
         })) || [];
+        if(id==='C1'&&response)labels.push(relevanceChoices[response.kind]||'',...Object.values(response.screening||{}));
         if (response?.kind === 'none') labels.push('No applicable sample labels');
         if (id === 'C3') {
           for (const {code} of draft?.paragraphs?.[paragraph]?.objects[0].codes || []) {
@@ -91,7 +96,7 @@ function showCycleData() {
   }).join('');
   dialog('Preview data', `<p>Iteration ${plan.iteration} · ${totalReady()} of ${totalUnits()} samples ready</p>
     <p class="hint">Select a sample to review it. These responses are temporary.</p>
-    <div class="preview-table"><table><thead><tr><th>Source text</th><th>C2 · Groups & spans</th><th>C3 · Speech acts</th></tr></thead>${rows}</table></div>`, 'Back to preview', () => {});
+    <div class="preview-table"><table><thead><tr><th>Source text</th>${plan.screening?'<th>C1 · Sampling evaluation</th>':'<th>C2 · Groups & spans</th><th>C3 · Speech acts</th>'}</tr></thead>${rows}</table></div>`, 'Back to preview', () => {});
   $('modal').querySelector('.preview-table').onclick = event => {
     const button = event.target.closest('[data-open-sample]');
     if (!button) return;
@@ -103,10 +108,15 @@ function showCycleData() {
   };
 }
 
-function setupCycleOptions() {
+function setupCycleOptions(screening=false) {
   const form = $('modal').querySelector('form');
   const workflow = form.elements.workflow;
-  workflow.parentElement.insertAdjacentHTML('afterend', `<fieldset id="cycle-settings" hidden disabled>
+  workflow.parentElement.insertAdjacentHTML('afterend', `<fieldset class="copy-options" id="c1-settings" hidden disabled>
+    <legend>C1 · Sampling evaluation</legend>
+    <p class="hint">One pass. Annotators judge relevance, bias, insinuation, group reference and context. For method scores, select a C1 pool from Sampling. Keep assignment names neutral.</p>
+    <details><summary>Current codebook categories</summary><p class="hint">${schema.map(([id,title])=>h(id+' '+title)).join(' · ')}</p></details>
+    <label class="field">Relevance criteria<textarea name="criteria" required maxlength="1500" rows="4">${c1Criteria}</textarea></label>
+  </fieldset><fieldset id="cycle-settings" hidden disabled>
     <legend>Two passes across the assignment</legend>
     <p class="hint">Finish groups and spans for every sample in C2. Then review speech acts in C3. Relevance is screened separately.</p>
     <label class="field">Iteration number<input name="iteration" type="number" min="1" value="1" required></label>
@@ -136,7 +146,10 @@ function setupCycleOptions() {
     const sections = options.getAll('section');
     const selected = new Set(options.getAll('passage'));
     const plan = cyclePlanFrom(options, sections);
-    if (!selected.size || !validCyclePlan(plan, sections)) {
+    if(plan.screening&&(!selected.size||!plan.criteria)){
+      $('copy-status').textContent='Select a passage and enter relevance criteria.';return;
+    }
+    if (!plan.screening && (!selected.size || !validCyclePlan(plan, sections))) {
       $('copy-status').textContent = 'Select passages and categories for both C2 and C3. Enter an iteration and explain changes after the first round.';
       $('copy-status').scrollIntoView({block: 'nearest'});
       return;
@@ -145,11 +158,16 @@ function setupCycleOptions() {
   };
   workflow.onchange = () => {
     const enabled = workflow.value === 'passes';
-    preview.hidden = !enabled;
+    const screening=workflow.value==='screening';
+    $('c1-settings').hidden=$('c1-settings').disabled=!screening;
+    form.querySelector('.copy-categories').hidden=screening;
+    preview.hidden = !enabled&&!screening;
+    preview.textContent=screening?'Preview C1':'Preview cycles';
     $('cycle-settings').hidden = $('cycle-settings').disabled = !enabled;
     form.querySelector('.copy-categories').classList.toggle('mapping', enabled);
     for (const select of form.querySelectorAll('.cycle-mapping')) select.hidden = !enabled;
   };
+  if(screening)workflow.value='screening';
   workflow.onchange();
 }
 
@@ -160,7 +178,7 @@ function cycleRecord(create = false) {
 }
 
 function isPassWorkflow() {
-  return !practice && Boolean(cyclePreview || assignment?.workflowDirection === 'passes');
+  return !practice && Boolean(cyclePreview || screeningOnly() || assignment?.workflowDirection === 'passes');
 }
 
 function passSaved(item, index, id) {
@@ -190,6 +208,7 @@ function nextInPass(id, fromStart = false) {
 }
 
 function cycleId() {
+  if(screeningOnly())return 'C1';
   if (isPassWorkflow()) return editorState().session?.pass === 'C3' ? 'C3' : 'C2';
   if (practice || (!cyclePreview && assignment?.workflowDirection !== 'cycles')) return null;
   return cycleRecord()?.activeCycle || 'C1';
@@ -252,6 +271,7 @@ function finishCycle(advance) {
     $('reading-status').textContent = message;
     $('cycle-error').textContent = message;
   };
+  if(screeningOnly()&&!screeningComplete(current))return error('Choose relevance and one answer for each C1 question.');
   if (id === 'C1' && !Object.hasOwn(relevanceChoices, current.kind)) return error('Choose a relevance assessment first.');
   if (id !== 'C1' && current.kind !== 'none' && (!targets.length || targets.some(target => !target.codes.length))) {
     return error('Apply a label to each target or indicate that no sample labels apply.');
@@ -318,7 +338,10 @@ function handleCycleButton(button) {
   const data = button.dataset;
   if (data.paragraphCode) toggleParagraphCode(data.paragraphCode);
   else if (data.cycle) openCycle(data.cycle);
-  else if (data.relevance) {
+  else if(data.screenField&&screeningOnly()){
+    (unit(true).screening??={})[data.screenField]=data.screenValue;
+    update();
+  } else if (data.relevance) {
     unit(true).kind = data.relevance;
     update();
   } else if (button.id === 'cycle-none') {
@@ -379,7 +402,7 @@ function renderCycle(current) {
   const complete = cycles[id]?.saved;
   const passes = isPassWorkflow();
   const total = totalUnits();
-  const steps = passes ? workflowOrders.passes.map(key => {
+  const steps = screeningOnly()?'<strong>C1 · Sampling evaluation</strong>':passes ? workflowOrders.passes.map(key => {
     const locked = key === 'C3' && passCount('C2') < total;
     return `<button data-cycle="${key}" aria-pressed="${key === id}" ${locked ? 'disabled' : ''}><strong>${key} · ${cycleTitles[key]}</strong>${passCount(key)} / ${total}${locked ? ' · Locked' : ''}</button>`;
   }).join('') : workflowOrders.cycles.map((key, index, list) => {
@@ -398,7 +421,7 @@ function renderCycle(current) {
     ${id === 'C3' ? `<p>${h(groups.join(', ') || 'No applicable group labels')}</p><div class="chips">${spans}</div>` : ''}
     <p>Changing an earlier response requires reviewing later cycles again.</p></details>`;
   const panel = `<section id="cycle-panel">
-    <div class="cycle-heading">Iteration ${iteration} · ${passes ? 'Pass ' + (id === 'C2' ? 1 : 2) + ' of 2' : 'Cycle ' + id.slice(1) + ' of 3'} <span>${complete ? 'Saved' : 'In progress'}</span></div>
+    <div class="cycle-heading">Iteration ${iteration} · ${screeningOnly()?'Single pass':passes ? 'Pass ' + (id === 'C2' ? 1 : 2) + ' of 2' : 'Cycle ' + id.slice(1) + ' of 3'} <span>${complete ? 'Saved' : 'In progress'}</span></div>
     <div class="cycle-steps">${steps}</div>
     ${changes ? `<details><summary>Guideline changes</summary><p>${h(changes)}</p></details>` : ''}
     ${previous}<strong>${question}</strong>${paragraphPanel()}
@@ -406,13 +429,14 @@ function renderCycle(current) {
     ${id === 'C1' ? `<p class="hint" style="white-space:pre-wrap;overflow-wrap:anywhere">${criteria ? h(criteria) : 'If you haven’t received criteria separately, select “Not assessed” and continue to C2.'}</p>
       <div class="relevance">${Object.entries(relevanceChoices).filter(([key]) => key !== 'criteria_missing' || !criteria).map(([key, title]) =>
       `<button data-relevance="${key}" aria-pressed="${current.kind === key}">${title}</button>`).join('')}</div>` : ''}
+    ${screeningOnly()?Object.entries(screeningFields).map(([key,[title,values]])=>`<div class="c1-question"><strong>${title}</strong><div class="relevance" role="group" aria-label="${title}">${values.map(v=>`<button type="button" data-screen-field="${key}" data-screen-value="${v}" aria-pressed="${current.screening?.[key]===v}">${v}</button>`).join('')}</div></div>`).join(''):''}
     ${id === 'C2' ? `<div class="chips">${spans}<button class="outline small" id="group-span" ${selectionTarget() ? '' : 'disabled'}>+ Mark group span</button></div>` : ''}
     ${id !== 'C1' && !labeledTargets(current).length ? `<button id="cycle-none" class="outline small" aria-pressed="${current.kind === 'none'}">${paragraphQuestions().length ? 'No applicable sample labels' : 'No applicable labels'}</button>` : ''}
     <span id="cycle-error" role="alert"></span></section>`;
   const body = $('annotation').querySelector('.annotation-body');
   if (id === 'C1') body.replaceChildren();
   body.insertAdjacentHTML('afterbegin', panel);
-  $('page-description').textContent = passes ? (id === 'C2' ? 'Complete groups and spans for all samples to unlock C3.' : 'Review speech acts across all samples.') : 'Review each sample in three cycles. A sample is ready after all three are saved.';
+  $('page-description').textContent = screeningOnly()?'Screen each sentence once against the study criteria.':passes ? (id === 'C2' ? 'Complete groups and spans for all samples to unlock C3.' : 'Review speech acts across all samples.') : 'Review each sample in three cycles. A sample is ready after all three are saved.';
   $('inspector-title').textContent = passes ? 'Annotation progress' : 'Three-cycle review';
   $('sample-status').textContent = id + (complete ? ' · Saved' : ' · In progress');
   $('skip-sample').hidden = true;
@@ -427,6 +451,7 @@ function renderCycle(current) {
       button.title = passes ? 'Save and continue to the next unfinished sample or pass' : id === 'C1' ? 'Save and continue to C2' : 'Save and continue to C3';
     }
   }
-  if (id === 'C1') $('reading-status').textContent = 'Choose a relevance assessment, then save to continue to C2.';
+  if(screeningOnly())$('reading-status').textContent=complete?'C1 saved.':'Answer all five questions, then save.';
+  else if (id === 'C1') $('reading-status').textContent = 'Choose a relevance assessment, then save to continue to C2.';
   if (id === 'C2' && selectionTarget()) $('reading-status').textContent = 'Choose Mark group span to record the highlighted words.';
 }

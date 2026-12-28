@@ -70,7 +70,7 @@ function samplePageUrl(open){
   }
   return url;
 }
-function samplingWorkspace() {
+function samplingWorkspace(forScreening=false) {
   if(!isSetupData()) window.history.pushState(null,'',samplePageUrl(true));
   const names={random:'Seeded random',baseline:'Keyword quotas',plain:'Hybrid retrieval',hybrid:'Hybrid + MMR',coverage:'Semantic coverage',dpp:'Relevance DPP',ordered:'Ordered semantic diversity',adaptive:'Adaptive diversification',qmac:'QMAC'};
   // Only the local research server offers new QMAC runs. Retain completed
@@ -176,6 +176,9 @@ function samplingWorkspace() {
   dialog('Selection and sampling', `<div id="sampler">
     <div id="index-load" role="status" hidden></div>
     <section id="sample-settings">
+    <div class="c1-config"><div><strong>C1 · Sampling evaluation</strong>
+      <p class="hint">Pool the candidate lists before manual selection. Run Ordered semantic diversity first to include it. Keep mandatory AI review off.</p></div>
+      <button type="button" class="outline" id="prepare-screening">Review C1 pool</button></div>
     <div class="design-layout"><div class="design-fields">
     <h3>Corpus</h3><div class="sample-config main-choice">
     <label>Language<select id="sample-lang">${Object.entries(ppcProfiles).map(([key,p])=>`<option value="${key}">${p.name}</option>`).join('')}</select></label>
@@ -303,6 +306,12 @@ function samplingWorkspace() {
     <section id="sample-charts" hidden></section>
     <section id="method-compare" hidden></section>
     <section id="review-tools" hidden>
+    <section class="panel" id="screening-tools" hidden>
+      <h3>C1 · Sampling evaluation</h3>
+      <p id="screening-count"></p>
+      <p class="hint">Pool the original draws before AI review or manual selection. Each sentence appears once in shuffled order. Annotators see the source context. Only organizers see method membership and control status.</p>
+      <button type="button" class="outline" id="screening-add">Add C1 pool to Setup</button>
+    </section>
     <section id="learning-box" hidden>
       <strong>Active learning</strong>
       <p class="hint">Mark useful research examples as relevant, including counterexamples. Label at least one relevant and one other candidate to train the next round. Every fourth pick prioritizes uncertainty. Controls stay fixed. Advancing retires this entire candidate pool. Save feedback before closing or changing the design.</p>
@@ -679,7 +688,7 @@ function samplingWorkspace() {
     if(section==='charts') renderCharts();
     $('review-list').hidden=section!=='list';
     $('review-tools').hidden=section!=='tools';
-    $('review-tools').prepend(mustReview()&&!review?$('model-panel'):$('learning-box'));
+    $('review-tools').prepend(mustReview()&&!review?$('model-panel'):$('screening-tools'));
     for(const btn of $('review-nav').querySelectorAll('button')) {
       btn.hidden=btn.dataset.section==='compare'&&!comparison;
       btn.setAttribute('aria-pressed',btn.dataset.section===section);
@@ -709,9 +718,16 @@ function samplingWorkspace() {
     showSection(section);
     $('learning-box').hidden=!batch.semanticIndex||['coverage','ordered','qmac'].includes(method());
     if(batch.semanticIndex) summary();
+    $('screening-tools').hidden=!comparison||mustReview();
     if(!comparison) return;
     const {methods,active}=comparison;
     const keys=Object.keys(names).filter(k=>methods[k]);
+    const pooled=new Set(keys.flatMap(k=>methods[k].ids));
+    const fixed=batch.rows.filter(r=>r.group==='control').length;
+    $('screening-count').textContent=keys.length+' methods · '+pooled.size+' unique candidates + '+fixed+' controls. '+
+      (methods.ordered?'':'Run Ordered semantic diversity in Configure to include it. ')+
+      'This creates a separate passage and keeps your current selection.';
+    $('screening-add').disabled=!pooled.size;
     if(pair.some(k=>!methods[k])) pair.splice(0,2,...keys.slice(0,2));
 
     const membership=new Map();
@@ -732,6 +748,7 @@ function samplingWorkspace() {
       <span aria-live="polite">${page+1} / ${length}</span>
       <button type="button" class="outline small" data-position="1" aria-label="Next position" ${page+1<length?'':'disabled'}>→</button>
       <button type="button" class="outline small" data-position="last" aria-label="Last comparison" ${page+1<length?'':'disabled'}>Last</button>
+      ${mustReview()?'':'<button type="button" class="outline small" id="open-screening">Evaluate methods · C1</button>'}
       <label><input type="checkbox" id="unique-picks" ${uniqueOnly?'checked':''}> Unique only</label>
       <details><summary>How to compare</summary>${methodGuide()}<p>Each column follows its own draw order before AI review. Unique means only one method found the sentence in this draw. Shared picks count once. The counts describe coverage. They do not measure accuracy.</p>
       <p>Use a draw to switch drafts. Each keeps its own picks until the design changes, you start another round or close the window. Add individual sentences from any column to the current draft. When AI review is required, review each source draw first.</p>
@@ -922,7 +939,7 @@ function samplingWorkspace() {
     $('sample-settings').hidden = !editing;
     $('sample-name').disabled=editing;
     $('sample-results').hidden = editing;
-    $('modal-title').textContent = editing ? 'Set up sample' : 'Review selection';
+    $('modal-title').textContent = editing ? (forScreening?'Set up C1 pool':'Set up sample') : 'Review selection';
     submit.textContent = editing ? keep()?'Compare methods →':'Select samples →' : 'Add selection to Setup';
     $('modal').scrollTop = 0;
     fail('');
@@ -1169,6 +1186,43 @@ function samplingWorkspace() {
   };
   $('sample-view').onchange = e=>{view=e.target.value;renderRows();};
   $('sample-audit').onclick = ()=>saveJson(audit(null),'sampling-audit.json');
+  $('prepare-screening').onclick=()=>{
+    if(mustReview()||!keep()||!drawOptions().terms){
+      fail('Use a candidate draw with the multilingual search rules and turn off mandatory AI review for C1.');
+      $('sample-error').scrollIntoView({block:'nearest'});
+      return;
+    }
+    navigate('tools');
+    if(!$('sample-settings').hidden){
+      $('sample-plan').scrollIntoView({block:'center'});
+      return;
+    }
+    $('screening-add').focus();
+  };
+  $('method-compare').addEventListener('click',e=>{
+    if(e.target.id==='open-screening'){
+      navigate('tools');
+      $('screening-add').focus();
+    }
+  });
+  $('screening-add').onclick=()=>{
+    if(!comparison||mustReview())return;
+    const {rows,key}=screeningPool(draws,batch.options.seed);
+    const id=crypto.randomUUID();
+    const item={id,title:ppcProfiles[language].name+' · C1 screening',source:'PPC · '+language+'/train',
+      ...csvSamples([['text','context_before','context_after','speaker','party','date','candidate_id','language','country','house','ppc_source'],
+        ...rows.map(r=>[r.text,r.before||'',r.after||'',r.speaker||'',r.party||'',r.date,r.id,language,r.country||'',r.house||'',r.source||''])],0),
+      samplingAudit:{id,config:language,dataset:'gagan3012/ppc',frame:pools[language].frame,digest:indexes[language]?.digest,
+        screening:{...key,names,language},strategy:'C1 pooled draws before review',
+        options:Object.fromEntries(Object.entries(draws).map(([k,d])=>[k,d.options]))}};
+    if(item.sampleUnits.length!==key.ids.length)return fail('Some samples are empty. Check the source before screening.');
+    persist();
+    state.passages.push(item);
+    save();
+    modal.close();
+    selectPassage(id);
+    assignmentStatus('C1 pool ready. Create an assignment for each annotator using this passage.');
+  };
   $('save-batch').onclick = ()=>saveJson(batch,'batch.json');
   $('load-review').onclick = ()=>$('review-file').click();
   $('review-file').onchange = async ({target})=>{
@@ -1400,7 +1454,10 @@ function samplingWorkspace() {
     if(!root.isConnected||!modal.open)return;
     try {restoreDraft(resume); if(resume && pool.length) draftStatus.textContent='Draft restored';}
     catch {clearLearning();settingsStep(true);fail('The saved draw could not be restored. Check settings and draw again.');}
-    finally {restoring=false;}
+    finally {
+      restoring=false;
+      if(forScreening&&$('sample-settings').hidden)$('edit-draw').click();
+    }
   });
 
 }

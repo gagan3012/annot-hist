@@ -1,0 +1,122 @@
+[
+  {
+    "language": "de",
+    "revision": "ca14d7aa8fb08f51171dff014e82b3570bcf48c6",
+    "digest": "16b792b9d30fdcbf4c02f5a380889b71aa26c01567a11ae863f85be9f3a57ec0",
+    "eligible": 9852,
+    "seeds": 30,
+    "base": {
+      "language": "de",
+      "terms": {
+        "indirect": "angeblich, gewisse*, bekanntlich, wir alle wissen, auf kosten, sogenannte*, diese leute, immer wieder",
+        "explicit": "flüchtling*, ausländer*, migrant*, asyl*, arbeitnehmer*, arbeiter*, rentner*, frauen, männer, muslim*, juden, familien, jugendliche*, bürger*",
+        "general": "alle, typisch*, von natur aus, grundsätzlich, ausnahmslos, immer, niemals",
+        "exclusion": "kein recht, ausschließ*, verbieten, dürfen nicht, bedroh*, gefahr*, belastung*, missbrauch*, schuld*",
+        "solidarity": "gleichberechtig*, diskriminier*, vorurteil*, benachteilig*, solidarität, rassismus, menschenwürde, schützen"
+      },
+      "from": 0,
+      "to": 9999,
+      "strata": "decade",
+      "controls": 4,
+      "limit": 38,
+      "perSpeech": 1,
+      "vendiThreshold": 2
+    }
+  },
+  {
+    "language": "en",
+    "revision": "ca14d7aa8fb08f51171dff014e82b3570bcf48c6",
+    "digest": "e57cc10aff1e17fb28c7614a9b3eb71ebc1f43eaa5f9181916a6919ff0b291b2",
+    "eligible": 9975,
+    "seeds": 30,
+    "base": {
+      "language": "en",
+      "terms": {
+        "indirect": "so called, supposedly, certain people, as we all know, those people, once again, at the expense of",
+        "explicit": "refugee*, migrant*, asylum, workers, pensioner*, women, men, muslim*, jew*, families, citizens, disabled, minority, minorities",
+        "general": "all, always, never, by nature, typical*, inherently, every single",
+        "exclusion": "must not, exclude*, ban, threat*, burden*, abuse*, danger*, blame*, undeserving",
+        "solidarity": "equal*, discriminat*, prejudice*, solidarity, racist*, dignity, protect*, rights"
+      },
+      "from": 0,
+      "to": 9999,
+      "strata": "decade",
+      "controls": 4,
+      "limit": 38,
+      "perSpeech": 1,
+      "vendiThreshold": 2
+    }
+  },
+  {
+    "language": "it",
+    "revision": "ca14d7aa8fb08f51171dff014e82b3570bcf48c6",
+    "digest": "079f78338270cb9be2a4b954f9d85b98118a55f51e20f5dc6e99673d4705d5c0",
+    "eligible": 9696,
+    "seeds": 30,
+    "base": {
+      "language": "it",
+      "terms": {
+        "indirect": "cosiddett*, a quanto pare, certi gruppi, come tutti sappiamo, ancora una volta, a spese di",
+        "explicit": "rifugiat*, migranti, stranier*, lavorator*, pensionat*, donne, uomini, musulman*, ebrei, famigli*, cittadin*, disabili",
+        "general": "tutti, sempre, mai, per natura, tipic*, ogni",
+        "exclusion": "esclud*, vieta*, minacci*, pericol*, peso, abus*, colpa, non devono",
+        "solidarity": "uguaglianza, discriminazion*, pregiudizi*, solidarietà, razzism*, dignità, tutel*, diritti"
+      },
+      "from": 0,
+      "to": 9999,
+      "strata": "decade",
+      "controls": 4,
+      "limit": 38,
+      "perSpeech": 1,
+      "vendiThreshold": 2
+    }
+  },
+  {
+    "language": "pl",
+    "revision": "ca14d7aa8fb08f51171dff014e82b3570bcf48c6",
+    "digest": "a2302ad06d314efc300334075a646619e88468cb4edf2c2f52923cebdfdd7b1b",
+    "eligible": 9864,
+    "seeds": 30,
+    "base": {
+      "language": "pl",
+      "terms": {
+        "indirect": "tak zwan*, rzekomo, pewne osoby, jak wszyscy wiemy, po raz kolejny, kosztem",
+        "explicit": "uchodź*, imigran*, cudzoziem*, pracowni*, emery*, kobiet*, mężczy*, muzułman*, żyd*, rodzin*, obywatel*, niepełnosprawn*",
+        "general": "wszyscy, wszystkie, zawsze, nigdy, z natury, typow*, każdy",
+        "exclusion": "wyklucz*, zakaz*, zagroż*, niebezpiecz*, ciężar*, naduży*, wina, nie wolno",
+        "solidarity": "równoś*, równouprawn*, dyskrymin*, uprzedze*, solidarnoś*, rasizm*, godnoś*, ochron*, prawa"
+      },
+      "from": 0,
+      "to": 9999,
+      "strata": "decade",
+      "controls": 4,
+      "limit": 38,
+      "perSpeech": 1,
+      "vendiThreshold": 2
+    }
+  },
+  {
+    "language": "tr",
+    "revision": "ca14d7aa8fb08f51171dff014e82b3570bcf48c6",
+    "digest": "73820269f3ca48e0a73bf857d78b35e5061a8f06f32ec91a25ef09c06860a38c",
+    "eligible": 9143,
+    "seeds": 30,
+    "base": {
+      "language": "tr",
+      "terms": {
+        "indirect": "sözde, güya, bazıları, hepimizin bildiği, bir kez daha, bunlar, malum",
+        "explicit": "mülteci*, göçmen*, yabancı*, işçi*, emekli*, kadın*, erkek*, müslüman*, yahudi*, aile*, vatandaş*, engelli*",
+        "general": "hepsi, bütün, her zaman, asla, doğası gereği, tipik, herkes",
+        "exclusion": "dışla*, yasak*, tehdit*, tehlike*, yük, istismar*, suç*, izin vermem*",
+        "solidarity": "eşit*, ayrımcılık*, önyargı*, dayanışma*, ırkçılık*, onur*, koru*, haklar*"
+      },
+      "from": 0,
+      "to": 9999,
+      "strata": "decade",
+      "controls": 4,
+      "limit": 38,
+      "perSpeech": 1,
+      "vendiThreshold": 2
+    }
+  }
+]
