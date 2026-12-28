@@ -26,6 +26,8 @@ const researchSource=`/*\n${readFileSync(join(matrixRoot,'LICENSE'),'utf8')}\n*/
 const scripts = [introScript, `/*\n${yamlLicense}\n*/\n${yamlBrowser}`, read('src/shared/schema.js'), read('src/shared/workflow.js'), read('src/client/cycles.js'), read('src/client/wp3.js'), read('src/shared/text-import.js'), read('src/client/import-dialog.js'), read('src/shared/agreement.js'), read('src/client/evaluation.js'),
   researchSource,
   read('src/shared/sampling.js'), read('src/shared/hybrid.js'), read('src/client/sampling.js'),
+  read('src/shared/dashboard.js'),
+  `const benchmarkCsv=${JSON.stringify(read('results/c1-ppc/coverage.csv').replace(/\r\n/g,'\n')).replace(/</g,'\\u003c')};\n${read('src/client/dashboard.js')}`,
   `const guidelineSections = ${process.env.HISTOBIAS_PAGES === '1' ? 'window.histoCloud.guidelines' : (require('node:fs').existsSync(join(rootDir, 'guidelines-v1.5.json')) ? read('guidelines-v1.5.json').replace(/</g, '\\u003c') : '[]')};\nconst configuredHostedOrigin = ${JSON.stringify(hostedOrigin)};\nconst ppcSampleCsv = ${ppcCsv};\n${read('src/client/app.js')}`]
   .map((source) => `<script>\n${source}\n</script>`).join('\n');
 // Include fonts and their licenses in each standalone assignment.

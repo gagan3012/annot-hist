@@ -1,5 +1,13 @@
 # C1 sampling evaluation
 
+## Compare methods in the dashboard
+
+Open **Setup → C1 · Sampling evaluation → Evaluation dashboard**. The left bars use the [30-seed benchmark](../results/c1-ppc/coverage.csv). The right bars use saved C1 judgments from the organizer’s current workspace. Choose a metric and outcome independently. The two scales measure different quantities. For example, compare cluster coverage with relevance yield to see whether methods that cover more topics also retrieve useful material.
+
+Use the heatmap to compare the eight methods across German, English, Italian, Polish and Turkish. Switch to **C1 completion** to check how much evidence each rate has. Select a cell to inspect its language. A single assignment filter restricts C1 data only. Choose **All languages** to clear it. **Refresh C1** reloads responses on demand. Offline organizers must import returned JSON first.
+
+Only complete method lists contribute by default. **Include partial results** adds saved judgments from unfinished lists. Within each language the dashboard pools judgments across matching assignments, then averages available language rates equally per method. Check the language counts before comparing methods. The benchmark and C1 assignments can differ in budget, seed, filters and criteria. **Export CSV** includes one row per language and method, separate controls where available, counts and rates. Empty outcome cells indicate missing evidence. No sentence text or individual answers are exported.
+
 ## Build a blinded assignment
 
 1. Open **Setup → C1 · Sampling evaluation → Create C1 pool**. Choose the expanded pool, a language and a fixed design. Leave mandatory AI review off. Run **Ordered semantic diversity** before comparing to include all eight methods. The other seven run automatically.

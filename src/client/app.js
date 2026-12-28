@@ -364,7 +364,8 @@ function renderSetup() {
   $('setup').insertAdjacentHTML('afterbegin',`<section class="panel c1-setup" aria-labelledby="c1-title">
     <div><h2 id="c1-title">C1 · Sampling evaluation</h2>
       <p class="hint">Screen sentences for relevance, bias, insinuation, group reference and context. Create a blinded pool to compare sampling methods.</p></div>
-    <button class="outline" type="button" id="c1-pool">Create C1 pool</button>
+    <div class="object-tabs"><button class="outline" type="button" id="c1-pool">Create C1 pool</button>
+      <button class="primary" type="button" id="sampling-dashboard">Evaluation dashboard</button></div>
     <label class="field">Screening material<select id="c1-source">${sources.map((item,i)=>`<option value="${h(item.id)}"${item.id===(pooled[0]?.id||passageId)?' selected':''}>${item.samplingAudit?.screening?'Pool '+(pooled.length-i)+' · ':''}${h(item.title)} · ${unitsFor(item).length} samples</option>`).join('')}</select></label>
     <div class="object-tabs"><button class="outline" type="button" id="c1-preview">Preview C1</button><button class="primary" type="button" id="c1-assign">Set up C1 assignment</button></div>
     <small class="hint" id="c1-info" role="status"></small>
@@ -385,6 +386,7 @@ function renderSetup() {
   $('c1-assign').onclick=()=>createAnnotatorCopy(material(),true);
   $('c1-passes').onclick=()=>createAnnotatorCopy(material(),false);
   $('c1-pool').onclick=()=>samplingWorkspace(true);
+  $('sampling-dashboard').onclick=openSamplingDashboard;
   setupAgreement(links);
   if (!hosted && !offlineProgressMigrated) void migrateOfflineProgress(links);
 }
