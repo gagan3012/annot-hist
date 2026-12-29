@@ -367,7 +367,7 @@ function renderSetup() {
     <div class="object-tabs"><button class="outline" type="button" id="c1-pool">Create C1 pool</button>
       <button class="primary" type="button" id="sampling-dashboard">Evaluation dashboard</button></div>
     <label class="field">Screening material<select id="c1-source">${sources.map((item,i)=>`<option value="${h(item.id)}"${item.id===(pooled[0]?.id||passageId)?' selected':''}>${item.samplingAudit?.screening?'Pool '+(pooled.length-i)+' · ':''}${h(item.title)} · ${unitsFor(item).length} samples</option>`).join('')}</select></label>
-    <div class="object-tabs"><button class="outline" type="button" id="c1-preview">Preview C1</button><button class="primary" type="button" id="c1-assign">Set up C1 assignment</button></div>
+    <div class="object-tabs"><button class="outline" type="button" id="c1-preview">Preview C1</button><button class="primary" type="button" id="c1-assign">${hosted?'Assign C1 to annotators':'Set up C1 assignment'}</button></div>
     <small class="hint" id="c1-info" role="status"></small>
     <div id="c1-followup" class="object-tabs" hidden><button class="outline small" id="c1-passes" type="button">Assign same pool for C2 and C3</button>
       <small class="hint">Compare saved labels in Assignments → Preview annotations on the C1 response.</small></div>
@@ -1505,7 +1505,19 @@ function createAnnotatorCopy(source=passage(),screening=Boolean(source?.sampling
     }
     if (options.has('evaluate')) payload.schema = {...payload.schema, evaluation: {condition: options.get('condition').trim()}};
     if (hosted) {
-      void createHostedAssignment({...payload, email: options.get('email').trim()});
+      const email=options.get('email').trim();
+      const extra=(options.get('extraRaters')||'').split(/[\s,;]+/).filter(Boolean);
+      if(workflowDirection==='screening'&&extra.length){
+        const emails=[email,...extra];
+        const check=document.createElement('input');
+        check.type='email';
+        if(emails.some(e=>{check.value=e;return e.length>254||!check.validity.valid;})||
+            new Set(emails.map(e=>e.toLowerCase())).size!==emails.length){
+          $('copy-status').textContent='Enter a different valid email address for each annotator.';
+          return false;
+        }
+        void createScreeningLinks(payload,emails);
+      }else void createHostedAssignment({...payload,email});
       return false;
     }
     payload.assignee = options.get('assignee').trim();
@@ -1538,19 +1550,53 @@ function addHostedLinkOption() {
   };
 }
 
+async function requestAssignment(payload){
+  const response=await hostedRequest('/api/assignments',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload),signal:AbortSignal.timeout(20000)});
+  if(!response.ok)throw Error('Could not create assignment');
+  const result=await response.json();
+  const {id,status,finished,total}=result;
+  if(!id)throw Error('Missing assignment ID');
+  hosted.assignments=[{id,email:payload.email,name:payload.name,language:payload.language,workflowDirection:payload.workflowDirection,iteration:payload.schema.cyclePlan?.iteration,status,finished,total},...(hosted.assignments||[])];
+  if(page==='setup'){
+    $('assignment-list').innerHTML=assignmentRows(hosted.assignments);
+    setupAgreement(hosted.assignments);
+  }
+  return result;
+}
+
+async function createScreeningLinks(payload,emails){
+  const modal=$('modal'),form=modal.querySelector('form'),status=$('copy-status');
+  const results=[],failed=[];
+  const lock=e=>e.preventDefault();
+  modal.addEventListener('cancel',lock);
+  for(const el of form.elements)el.disabled=true;
+  try{
+    for(const email of emails){
+      status.textContent='Creating link '+(results.length+failed.length+1)+' of '+emails.length+'…';
+      try{
+        const {id,password}=await requestAssignment({...payload,id:crypto.randomUUID(),email});
+        results.push({email,id,password});
+      }catch{failed.push(email);}
+    }
+  }finally{modal.removeEventListener('cancel',lock);}
+  if(!form.isConnected||!modal.open)return;
+  dialog('C1 assignment links',`<p>${results.length} of ${emails.length} links created. No emails sent.${cloud?' Copy each password before closing and share it separately. You can reset it later under Show link.':''}</p>
+    ${failed.length?`<p role="alert">Could not confirm ${h(failed.join(', '))}. Refresh progress and check Assignments before retrying those addresses.</p>`:''}
+    ${results.map(({email,id,password})=>`<fieldset class="copy-options"><legend>${h(email)}</legend>
+      <label class="field">Personal link<input readonly value="${h(cloud?cloud.link(id):location.origin+'/a/'+id)}"></label>
+      ${password?`<label class="field">Password<input readonly value="${h(password)}"></label>`:''}
+    </fieldset>`).join('')}`,'Done',()=>{modal.replaceChildren();});
+  for(const field of modal.querySelectorAll('input[readonly]'))field.onclick=()=>field.select();
+  const secrets=modal.querySelector('form');
+  modal.addEventListener('close',()=>{if(!modal.open)secrets.remove();},{once:true});
+}
+
 async function createHostedAssignment(payload) {
   const button = $('modal').querySelector('[type=submit]');
   button.disabled = true;
   $('copy-status').textContent = 'Creating link…';
   try {
-    const response = await hostedRequest('/api/assignments', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(payload), signal: AbortSignal.timeout(10000)});
-    if (!response.ok) throw new Error('Could not create assignment');
-    const {id, status, finished, total, password} = await response.json();
-    hosted.assignments = [{id, email: payload.email, name: payload.name, language: payload.language, workflowDirection: payload.workflowDirection, iteration: payload.schema.cyclePlan?.iteration, status, finished, total}, ...(hosted.assignments || [])];
-    if (page === 'setup') {
-      $('assignment-list').innerHTML = assignmentRows(hosted.assignments);
-      setupAgreement(hosted.assignments);
-    }
+    const {id,password}=await requestAssignment(payload);
     if ($('modal').open && $('copy-status')) {
       $('modal').close();
       showAssignmentLink(id, password);

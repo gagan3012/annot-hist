@@ -39,7 +39,10 @@ function dashboardScores(data,sources){
     const entries=(item.annotations.A?.sentences||[]).filter(e=>Number.isInteger(e.index)&&e.index>=0&&e.index<key.ids.length&&
       e.cycle==='C1'&&e.saved&&complete({...e,kind:e.decision}));
     const saved=new Set(entries.map(e=>e.index)).size;
+    const votes=new Map(entries.map(e=>[key.ids[e.index],{decision:e.decision,...e.screening}]));
+    const identity=(data.annotatorEmail||data.assignedAnnotator||'').trim().toLowerCase();
     batches.push({language:key.language,pool:item.id,copy:data.copyId,title:source.title,name:data.copyName,
+      votes,key,rater:identity||data.copyId,criteria:data.cyclePlan?.criteria?.trim()||'',iteration:data.cyclePlan?.iteration,
       saved,total:key.ids.length,expanded:!!source.samplingAudit.frame?.expanded,
       scores:score(key,entries).filter(r=>r.method==='controls'||Object.hasOwn(dashboardMethods,r.method))});
   }
@@ -70,4 +73,62 @@ function dashboardSummary(batches,languages,partial){
   }
   return rows;
 }
-if(typeof module!=='undefined')module.exports={dashboardMethods,dashboardOutcomes,benchmarkRows,dashboardScores,dashboardSummary};
+const agreementQuestions={decision:'Relevance',bias:'Bias',insinuation:'Insinuation',group:'Group reference',context:'Context sufficiency'};
+
+function screeningGroups(batches){
+  const groups=new Map();
+  for(const b of batches){
+    const id=JSON.stringify([b.language,b.pool,b.iteration,b.criteria]);
+    if(!groups.has(id))groups.set(id,[]);
+    groups.get(id).push(b);
+  }
+  return [...groups.values()];
+}
+
+// Nominal Krippendorff alpha weights each comparable item by its number
+// of raters. Pairwise agreement instead counts every unordered pair.
+function screeningAgreement(group,method='all'){
+  if(screeningGroups(group).length!==1)throw Error('Choose one C1 pool and protocol.');
+  const key=group[0].key;
+  const ids=method==='all'?key.ids:method==='controls'?key.controls:key.methods[method];
+  const rows=[];
+  const contributing=new Set();
+  let conflicts=0;
+  for(const id of ids){
+    const reviewers=new Map();
+    for(const {rater,votes} of group){
+      const answer=votes.get(id);
+      if(!answer)continue;
+      if(!reviewers.has(rater))reviewers.set(rater,answer);
+      else if(Object.keys(agreementQuestions).some(k=>reviewers.get(rater)?.[k]!==answer[k]))reviewers.set(rater,null);
+    }
+    const row=[...reviewers.values()].filter(Boolean);
+    conflicts+=reviewers.size-row.length;
+    if(row.length>=2){
+      rows.push(row);
+      for(const [rater,vote] of reviewers)if(vote)contributing.add(rater);
+    }
+  }
+  const pairs=rows.reduce((n,row)=>n+row.length*(row.length-1)/2,0);
+  const scores=Object.keys(agreementQuestions).map(field=>{
+    let n=0,disagree=0,weighted=0;
+    const pooled=new Map();
+    for(const row of rows){
+      const counts=new Map();
+      let differences=0,seen=0;
+      for(const vote of row){
+        const value=vote[field],count=counts.get(value)||0;
+        differences+=seen++-count;
+        counts.set(value,count+1);
+        pooled.set(value,(pooled.get(value)||0)+1);
+      }
+      n+=row.length;
+      disagree+=differences;
+      weighted+=2*differences/(row.length-1);
+    }
+    const expected=[...pooled.values()].reduce((sum,c)=>sum+c*(n-c),0);
+    return {field,observed:pairs?1-disagree/pairs:null,alpha:expected?1-weighted*(n-1)/expected:null};
+  });
+  return {items:rows.length,total:ids.length,pairs,conflicts,raters:contributing.size,scores};
+}
+if(typeof module!=='undefined')module.exports={dashboardMethods,dashboardOutcomes,benchmarkRows,dashboardScores,dashboardSummary,screeningGroups,screeningAgreement};

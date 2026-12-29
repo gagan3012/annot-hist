@@ -37,6 +37,22 @@ function openSamplingDashboard(){
       <div id="ev-bars"></div>
       <div id="ev-note" class="hint"></div>
     </section>
+    <section class="panel ev-comparison" id="ev-ia">
+      <div class="ev-toolbar"><h3>Inter-annotator agreement</h3>
+        <button type="button" id="ia-export" class="outline small">Export agreement CSV</button></div>
+      <div class="ev-controls">
+        <label class="field">Screening pool and protocol<select id="ia-group"></select></label>
+        <label class="field">Items to compare<select id="ia-method"></select></label>
+      </div>
+      <p class="hint" id="ia-status" role="status"></p>
+      <div id="ia-results"></div>
+      <details class="ev-guide"><summary>Which ratings count?</summary>
+        <p id="ia-criteria"></p>
+        <p>Each item needs saved answers from two or more reviewers. Unfinished lists count here even when partial yield is off. Selecting an assignment compares it with all copies of the same pool, iteration and criteria. All items includes controls and counts shared sentences once.</p>
+        <p>Matching emails or offline IDs count once per item. Conflicting repeat answers are excluded. Without an identifier each copy counts as a distinct reviewer. Give each person one private link per pool.</p>
+        <p>Pairwise agreement counts matching pairs. Nominal Krippendorff’s α adjusts for chance and allows missing ratings. A value of 1 indicates perfect agreement, 0 indicates chance-level agreement and negative values indicate more disagreement than expected. A constant answer has undefined α.</p>
+      </details>
+    </section>
     <section class="panel ev-heat">
       <div class="ev-toolbar"><h3>Across languages</h3><div id="ev-mode" class="ev-tabs" role="group" aria-label="Heatmap source">
         <button type="button" data-mode="auto">Automatic</button><button type="button" data-mode="c1">C1 outcomes</button><button type="button" data-mode="progress">C1 completion</button>
@@ -106,8 +122,54 @@ function openSamplingDashboard(){
       methods.map(row).join('')+(human(lang,'controls').total?row('controls'):'');
     $('ev-note').textContent=metrics[metric.value][2]+' '+(max!==1?'Automatic bars scale to the highest displayed value. ':'')+
       'C1 bars use 0–100%. A dash means no matching data.'+(macro?' Language averages use available data.':'');
+    renderAgreementPanel();
     renderMatrix();
   }
+  const pool=$('ia-group'),subset=$('ia-method');
+  let groups=[];
+  function renderAgreementPanel(){
+    const previous=groups[Number(pool.value)]?.[0];
+    groups=screeningGroups(batches.filter(b=>lang==='macro'||b.language===lang))
+      .filter(g=>!source.value||g.some(b=>b.copy===source.value));
+    pool.innerHTML=groups.map(([b],i)=>`<option value="${i}">${h(b.title)} · ${b.pool.slice(0,6).replace(/[^a-z0-9-]/gi,'')} · ${i+1}</option>`).join('');
+    const selected=groups.findIndex(g=>g[0].copy===previous?.copy&&g[0].pool===previous.pool);
+    if(selected>=0)pool.value=String(selected);
+    pool.disabled=subset.disabled=$('ia-export').disabled=!groups.length;
+    renderScores();
+  }
+  function renderScores(){
+    const group=groups[Number(pool.value)],previous=subset.value;
+    $('ia-results').replaceChildren();
+    $('ia-criteria').textContent=group?.[0].criteria||'';
+    if(!group){
+      subset.replaceChildren();
+      $('ia-status').textContent=busy?'Loading…':unavailable?'C1 results unavailable.':'No matching C1 pools for this selection.';
+      return;
+    }
+    const choices={all:'All items',...Object.fromEntries(methods.filter(m=>group[0].key.methods[m]).map(m=>[m,dashboardMethods[m]])),controls:'Random controls'};
+    subset.innerHTML=options(choices);
+    if(Object.hasOwn(choices,previous))subset.value=previous;
+    const r=screeningAgreement(group,subset.value);
+    $('ia-status').textContent=`${group.length} copies · ${r.raters} contributing reviewers · ${r.items} / ${r.total} shared items · ${r.pairs} rating pairs`+
+      (r.conflicts?' · '+r.conflicts+' conflicting repeats excluded':'');
+    if(!r.items){
+      $('ia-results').textContent=new Set(group.map(b=>b.rater)).size<2?'Assign this pool to another annotator in Setup to measure agreement.':'Waiting for two reviewers to save answers on the same items.';
+    }else{
+      $('ia-results').innerHTML='<div class="ia-row"><strong>Question</strong><strong>Pairwise agreement</strong><strong>Nominal α</strong></div>'+
+        r.scores.map(s=>`<div class="ia-row"><span>${agreementQuestions[s.field]}</span>
+          <div class="ev-series ev-human"><span class="ev-track"><i style="width:${100*s.observed}%"></i></span><strong>${pct(s.observed)}</strong></div>
+          <strong>${s.alpha===null?'Undefined':s.alpha.toFixed(3)}</strong></div>`).join('');
+    }
+    $('ia-export').onclick=()=>{
+      const header=['language','pool','iteration','criteria','method','reviewers','shared_items','total_items','pairs','excluded_conflicts','question','pairwise_agreement','nominal_alpha'];
+      const rows=Object.keys(choices).flatMap(m=>{
+        const x=screeningAgreement(group,m),b=group[0];
+        return x.scores.map(s=>[b.language,b.pool,b.iteration,b.criteria,m,x.raters,x.items,x.total,x.pairs,x.conflicts,s.field,s.observed,s.alpha]);
+      });
+      downloadFile(new Blob([encodeCsv(header,rows)],{type:'text/csv;charset=utf-8'}),'c1-agreement-'+group[0].language+'.csv');
+    };
+  }
+  pool.onchange=subset.onchange=renderScores;
   function renderMatrix(){
     for(const btn of root.querySelectorAll('[data-mode]'))btn.setAttribute('aria-pressed',btn.dataset.mode===mode);
     const measure=(l,m)=>{

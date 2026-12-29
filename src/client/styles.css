@@ -1072,6 +1072,12 @@ dialog#modal:has(#sampler) .panel-head {flex-wrap:wrap;gap:10px;padding-block:12
 .ev-scroll button:hover {border-color:var(--series);}
 .ev-guide summary {cursor:pointer;color:var(--green);font-weight:650;}
 .ev-guide p {font-size:.9rem;line-height:1.55;}
+#ev-ia .ev-controls {grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));margin-top:14px;}
+#ev-ia .ev-guide {padding:14px 0 0;}
+.ia-row {display:grid;grid-template-columns:1fr 1.25fr .7fr;gap:12px;align-items:center;font-size:.86rem;padding:12px 0;border-top:1px solid var(--line);}
+.ia-row>:last-child {text-align:right;}
+.ia-row>* {min-width:0;overflow-wrap:anywhere;}
+#c1-settings textarea {width:100%;resize:vertical;}
 @media(max-width:850px) {
   .c1-setup {grid-template-columns:minmax(0,1fr);}
   #modal:has(#sampling-eval) .modal-body,.ev-comparison,.ev-heat,.ev-guide {padding:10px;}

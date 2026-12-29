@@ -1,6 +1,6 @@
 // A cycle assignment stores independent responses under the same sample index.
 let cyclePreview = null;
-const c1Criteria='Select Relevant when the statement gives evidence for annotating a social group or an inferred group reference in C2, or a group-related speech act in C3. Include neutral portrayals and counterexamples. A keyword alone is insufficient. Select Irrelevant when neither applies, or Uncertain when context is ambiguous.';
+const c1Criteria='Select Relevant when the statement gives evidence for annotating a social group or an inferred group reference in C2, or a group-related speech act in C3. Include neutral portrayals and counterexamples. A keyword alone is insufficient. Select Irrelevant when neither applies, or Uncertain when context is ambiguous. Read the highlighted sentence in its supplied context. Interpret terms in the language, place and period of the source. Distinguish reported speech from endorsement. Judge bias, insinuation, group reference and context separately, even for irrelevant items. Do not infer a specific group without contextual evidence. Mark insufficient context when needed.';
 function screeningOnly(){return !practice && Boolean(cyclePreview?cyclePreview.plan.screening:assignment?.workflowDirection==='screening');}
 const cycleTitles = {C1: 'Relevance', C2: 'Groups & spans', C3: 'Speech acts'};
 const relevanceChoices = {relevant: 'Relevant', irrelevant: 'Irrelevant', uncertain: 'Uncertain', criteria_missing: 'Not assessed · Criteria missing'};
@@ -113,6 +113,8 @@ function setupCycleOptions(screening=false) {
   const workflow = form.elements.workflow;
   workflow.parentElement.insertAdjacentHTML('afterend', `<fieldset class="copy-options" id="c1-settings" hidden disabled>
     <legend>C1 · Sampling evaluation</legend>
+    ${hosted?`<label class="field">Additional annotator emails<textarea name="extraRaters" rows="3" placeholder="One email per line, or separate with commas"></textarea></label>
+    <p class="hint">Each annotator gets a private copy of the same material and criteria. No invitations are sent automatically.</p>`:''}
     <p class="hint">One pass. Annotators judge relevance, bias, insinuation, group reference and context. For method scores, select a C1 pool from Sampling. Keep assignment names neutral.</p>
     <details><summary>Current codebook categories</summary><p class="hint">${schema.map(([id,title])=>h(id+' '+title)).join(' · ')}</p></details>
     <label class="field">Relevance criteria<textarea name="criteria" required maxlength="1500" rows="4">${c1Criteria}</textarea></label>
@@ -167,6 +169,15 @@ function setupCycleOptions(screening=false) {
     form.querySelector('.copy-categories').classList.toggle('mapping', enabled);
     for (const select of form.querySelectorAll('.cycle-mapping')) select.hidden = !enabled;
   };
+  if(hosted){
+    const submit=form.querySelector('[type=submit]');
+    const update=()=>{
+      const n=1+form.elements.extraRaters.value.split(/[\s,;]+/).filter(Boolean).length;
+      submit.textContent=workflow.value==='screening'&&n>1?'Create '+n+' links':'Create link';
+    };
+    form.elements.extraRaters.oninput=update;
+    workflow.addEventListener('change',update);
+  }
   if(screening)workflow.value='screening';
   workflow.onchange();
 }

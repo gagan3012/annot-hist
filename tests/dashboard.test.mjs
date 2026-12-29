@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {dashboardMethods,benchmarkRows,dashboardScores,dashboardSummary} from '../src/shared/dashboard.js';
+import {dashboardMethods,benchmarkRows,dashboardScores,dashboardSummary,screeningGroups,screeningAgreement} from '../src/shared/dashboard.js';
 const languages=['de','en','it','pl','tr'];
 function fixture(language){
   const ids=['a','b','c'];
@@ -70,4 +70,42 @@ test('Unmatched snapshots and invalid C1 judgments are excluded',()=>{
   u.end--;
   u.metadata.candidate_id='wrong';
   assert.equal(dashboardScores(data,sources).skipped,1);
+});
+
+function rating(email,answers,criteria='same'){
+  const {data,sources,sentences}=fixture('de');
+  data.annotatorEmail=email;
+  data.cyclePlan={criteria,iteration:1};
+  sentences.forEach((s,i)=>{s.saved=!!answers[i];s.decision=answers[i];});
+  return dashboardScores(data,sources).batches[0];
+}
+
+test('C1 agreement handles unequal overlap, uncertainty and shared controls',()=>{
+  const group=[rating('a',['relevant','uncertain','irrelevant']),
+    rating('b',['relevant','irrelevant','irrelevant']),rating('c',['relevant'])];
+  for(const m of Object.keys(dashboardMethods)){
+    const r=screeningAgreement(group,m);
+    assert.equal(r.items,2);
+    assert.equal(r.pairs,4);
+    assert.equal(r.scores[0].observed,.75);
+    assert.equal(r.scores[0].alpha,1-8/14);
+    assert.equal(r.scores[1].alpha,null);
+  }
+  assert.equal(screeningAgreement(group,'controls').items,1);
+  assert.equal(screeningAgreement(group).items,3);
+  assert.equal(screeningAgreement(group).scores.length,5);
+});
+
+test('C1 agreement excludes duplicate reviewers, missing ratings and different protocols',()=>{
+  const first=rating('A',['relevant','irrelevant']),repeat=rating('a',['irrelevant','irrelevant']);
+  const second=rating('b',['irrelevant','relevant']);
+  const other=rating('c',['irrelevant'],'other');
+  assert.equal(screeningGroups([first,second,other]).length,2);
+  assert.throws(()=>screeningAgreement([first,other]));
+  assert.equal(screeningAgreement([first,repeat]).scores[0].observed,null);
+  const r=screeningAgreement([first,second,repeat]);
+  assert.equal(r.items,1);
+  assert.equal(r.conflicts,1);
+  assert.equal(r.scores[0].observed,0);
+  assert.equal(screeningAgreement([first,second]).scores[0].alpha,-.5);
 });
